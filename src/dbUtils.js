@@ -1,6 +1,45 @@
 const sqlite3 = require('sqlite3').verbose();
 // Create SQLite database connection
 const db = new sqlite3.Database('metadata.db');
+let writeQueue = Promise.resolve();
+
+function enqueueWrite(operation) {
+	const result = writeQueue.then(operation);
+	writeQueue = result.catch(() => {});
+	return result;
+}
+
+const INSERT_METADATA_SQL = `
+	INSERT INTO metadata (
+		imagePath,
+		baseName,
+		directory,
+		width,
+		height,
+		resolution,
+		sizeBytes,
+		sizeReadable,
+		mime,
+		type,
+		modifiedTime
+	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+`;
+
+function metadataValues(imagePath, metadata) {
+	return [
+		imagePath,
+		metadata.baseName,
+		metadata.directory,
+		metadata.width,
+		metadata.height,
+		metadata.resolution,
+		metadata.sizeBytes,
+		metadata.sizeReadable,
+		metadata.mime,
+		metadata.type,
+		metadata.modifiedTime
+	];
+}
 
 async function initializeMetadataTable() {
 	try {
@@ -96,34 +135,20 @@ function insertMetadataToDB(
 	type,
 	modifiedTime
 ) {
-	return new Promise((resolve, reject) => {
-		db.run(`
-			INSERT INTO metadata (
-				imagePath,
-				baseName,
-				directory,
-				width,
-				height,
-				resolution,
-				sizeBytes,
-				sizeReadable,
-				mime,
-				type,
-				modifiedTime
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-		`, [
-			imagePath,
-			baseName,
-			directory,
-			width,
-			height,
-			resolution,
-			sizeBytes,
-			sizeReadable,
-			mime,
-			type,
-			modifiedTime
-		], function (err) {
+	const metadata = {
+		baseName,
+		directory,
+		width,
+		height,
+		resolution,
+		sizeBytes,
+		sizeReadable,
+		mime,
+		type,
+		modifiedTime
+	};
+	return enqueueWrite(() => new Promise((resolve, reject) => {
+		db.run(INSERT_METADATA_SQL, metadataValues(imagePath, metadata), err => {
 			if (err) {
 				console.error('Error inserting metadata into db:', err);
 				reject(err);
@@ -131,10 +156,41 @@ function insertMetadataToDB(
 				resolve();
 			}
 		});
-	});
+	}));
 }
 
-function pruneDB(IMAGE_PATHS) {
+function insertMetadataBatchToDB(records) {
+	if (records.length === 0) return Promise.resolve();
+	return enqueueWrite(() => new Promise((resolve, reject) => {
+		const rollback = error => {
+			db.run('ROLLBACK', () => reject(error));
+		};
+		db.run('BEGIN TRANSACTION', beginError => {
+			if (beginError) return reject(beginError);
+			const statement = db.prepare(INSERT_METADATA_SQL);
+			let index = 0;
+			const insertNext = () => {
+				if (index === records.length) {
+					return statement.finalize(finalizeError => {
+						if (finalizeError) return rollback(finalizeError);
+						db.run('COMMIT', commitError => {
+							if (commitError) return rollback(commitError);
+							resolve();
+						});
+					});
+				}
+				const record = records[index++];
+				statement.run(metadataValues(record.imagePath, record.metadata), error => {
+					if (error) return statement.finalize(() => rollback(error));
+					insertNext();
+				});
+			};
+			insertNext();
+		});
+	}));
+}
+
+function pruneDatabase(IMAGE_PATHS) {
 	console.log('Pruning metadata table...');
 	return new Promise((resolve, reject) => {
 		// Fetch all existing image paths from the database
@@ -185,9 +241,14 @@ function pruneDB(IMAGE_PATHS) {
 	});
 }
 
+function pruneDB(IMAGE_PATHS) {
+	return enqueueWrite(() => pruneDatabase(IMAGE_PATHS));
+}
+
 module.exports = {
 	initializeMetadataTable,
 	loadMetadataMapFromDB,
 	insertMetadataToDB,
+	insertMetadataBatchToDB,
 	pruneDB
 };

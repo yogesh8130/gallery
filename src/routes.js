@@ -147,7 +147,6 @@ module.exports = function (router, IMAGE_PATHS, METADATA_MAP, SEARCH_RESULTS, FO
 	router.get('/refreshDB', (req, res) => {
 		(async () => {
 			try {
-				IMAGE_PATHS = [];
 				const metadataSizeBefore = METADATA_MAP.size;
 
 				// THIS BLOCK IS SAME FROM INDEX.JS
@@ -159,14 +158,19 @@ module.exports = function (router, IMAGE_PATHS, METADATA_MAP, SEARCH_RESULTS, FO
 				startTime = Date.now();
 				console.log(`Files in map: ${METADATA_MAP.size}`);
 				console.log('Reading files from disk...');
-				await readImageFiles(IMAGE_PATHS, ROOT_IMAGE_PATH, FOLDER_PATHS);
-				IMAGE_PATHS.sort();
-				console.log(`Read ${IMAGE_PATHS.length} files in ${(Date.now() - startTime) / 1000} seconds.`);
+				const discoveredImagePaths = [];
+				await readImageFiles(discoveredImagePaths, ROOT_IMAGE_PATH, FOLDER_PATHS);
+				sortByPath(discoveredImagePaths);
+				console.log(`Read ${discoveredImagePaths.length} files in ${(Date.now() - startTime) / 1000} seconds.`);
 				startTime = Date.now();
 				console.log("Initializing Image Metadata (reading metadata from disk for files missing in DB)");
 				console.log(`Files in map before initialization: ${METADATA_MAP.size}`);
 				console.log(`Loading metadata...`);
-				await initializeImagesMetadata(IMAGE_PATHS, METADATA_MAP);
+				await initializeImagesMetadata(discoveredImagePaths, METADATA_MAP, IMAGE_PATHS);
+				IMAGE_PATHS.length = 0;
+				for (const imagePath of discoveredImagePaths) {
+					IMAGE_PATHS.push(imagePath);
+				}
 				console.log(`Files in map after initialization: ${METADATA_MAP.size}`);
 				console.log(`Loaded metadata in ${(Date.now() - startTime) / 1000} seconds.`);
 				console.log(`Total time: ${(Date.now() - startTimeTotal) / 1000} seconds.`);

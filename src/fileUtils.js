@@ -1,9 +1,9 @@
 const PATH = require('path');
 const FS = require('fs');
+const { Worker } = require('worker_threads');
 const ffmpeg = require('fluent-ffmpeg');
 const PWD = process.cwd();
-const { readMediaAttributes } = require('leather'); // much smaller and faster than ffmpeg
-const { insertMetadataToDB } = require('./dbUtils');
+const { insertMetadataToDB, insertMetadataBatchToDB } = require('./dbUtils');
 const pug = require('pug');
 
 const compileImageDetailsTemplate = pug.compileFile('views/image-details.pug');
@@ -105,138 +105,151 @@ async function getImagesMetadata(imagePaths, metadataMap) {
 	}
 }
 
-function initializeImageMetadata(imagePath, metadataMap) {
-	// console.log(`Metadata NOT found in metadataMap, reading from file: ${imagePath}`);
-	const absolutePath = PATH.join(PWD, "public", imagePath);
-	const extension = PATH.extname(imagePath);
-	const isVideo = VIDEO_EXTENSIONS.includes(extension.toLowerCase());
-	const isImage = IMAGE_EXTENSIONS.includes(extension.toLowerCase());
-
-	if (!isVideo && !isImage) {
-		reject(new Error(`Unsupported file format: ${extension}`));
-		return 1;
-	}
-
-	const isJxl = extension.toLowerCase() === '.jxl';
-	const fileAttrs = isJxl
-		? { width: 0, height: 0, mime: 'image/jxl' }
-		: readMediaAttributes(absolutePath);
-	const stats = FS.statSync(absolutePath);
-	const modifiedTime = stats.mtime.toISOString();
-	const sizeBytes = stats.size;
-	if (!sizeBytes) {
-		return 1;
-	}
-	let sizeReadable;
-	const sizeKB = (sizeBytes / 1024).toFixed(2);
-	const sizeMB = (sizeBytes / 1048576).toFixed(2);
-	if (sizeMB >= 1) {
-		sizeReadable = `${sizeMB} MB`;
-	} else if (sizeKB >= 1) {
-		sizeReadable = `${sizeKB} KB`;
-	} else {
-		sizeReadable = `${sizeBytes} B`;
-	}
-	const baseName = PATH.basename(imagePath);
-	const directory = PATH.dirname(imagePath);
-	const mime = fileAttrs.mime;
-	const type = isVideo ? 'video' : 'image';
-
-	if (!fileAttrs.width) {
-		console.log(`Unable to read resolution metadata with leather so trying with ffmpeg: ${imagePath}`);
-		// Use ffmpeg to get the resolution
-		ffmpeg.ffprobe(absolutePath, function (err, metadata) {
-			if (err) {
-				console.error(`Error retrieving metadata with ffmpeg for ${imagePath}`);
-				// console.error(`Error retrieving metadata with ffmpeg for ${imagePath}: ${err.message}`);
-				return 1;
+async function initializeImagesMetadata(imagePaths, metadataMap, availableImagePaths = null, batchSize = 100) {
+	const pathsToProcess = imagePaths.slice();
+	const availablePathSet = availableImagePaths ? new Set(availableImagePaths) : null;
+	const validPathSet = new Set();
+	const pendingPaths = [];
+	for (const imagePath of pathsToProcess) {
+		if (metadataMap.has(imagePath)) {
+			validPathSet.add(imagePath);
+			if (availablePathSet && !availablePathSet.has(imagePath)) {
+				availableImagePaths.push(imagePath);
+				availablePathSet.add(imagePath);
 			}
+		} else {
+			pendingPaths.push(imagePath);
+		}
+	}
 
-			const stream = metadata.streams.find(s => s.width && s.height);
-			const width = stream?.width || 400;
-			const height = stream?.height || 300;
-			const resolution = `${width} x ${height}`;
-
-			// adding this to the loaded map (so we don't need to read from DB again)
-			metadataMap.set(imagePath, {
-				baseName,
-				directory,
-				width,
-				height,
-				resolution,
-				sizeBytes,
-				sizeReadable,
-				mime,
-				type,
-				modifiedTime
+	let completedCount = 0;
+	if (pendingPaths.length) {
+		const workerCount = 6;
+		const ffprobePath = await new Promise(resolve => {
+			ffmpeg()._getFfprobePath((error, executablePath) => {
+				resolve(error ? null : executablePath || null);
 			});
-
-			// adding to DB for future runs
-			insertMetadataToDB(
-				imagePath,
-				baseName,
-				directory,
-				width,
-				height,
-				resolution,
-				sizeBytes,
-				sizeReadable,
-				mime,
-				type,
-				modifiedTime
-			);
 		});
-	} else {
-		const width = fileAttrs.width || 400;
-		const height = fileAttrs.height || 300;
-		const resolution = fileAttrs.width + ' x ' + fileAttrs.height || "0 x 0";
-		// adding this to the loaded map (so we dont need to read from DB again)
-		metadataMap.set(imagePath, {
-			baseName,
-			directory,
-			width,
-			height,
-			resolution,
-			sizeBytes,
-			sizeReadable,
-			mime,
-			type,
-			modifiedTime
-		});
-
-		// adding to DB for future runs
-		insertMetadataToDB(
-			imagePath,
-			baseName,
-			directory,
-			width,
-			height,
-			resolution,
-			sizeBytes,
-			sizeReadable,
-			mime,
-			type,
-			modifiedTime
+		if (ffprobePath) {
+			ffmpeg.setFfprobePath(ffprobePath);
+		}
+		const workers = Array.from({ length: workerCount }, () =>
+			new Worker(PATH.join(__dirname, 'metadataWorker.js'), {
+				workerData: { ffprobePath }
+			})
 		);
-	}
-	return 0;
-}
 
-async function initializeImagesMetadata(imagePaths, metadataMap) {
-	try {
-		const promises = imagePaths.map(async imagePath => {
-			if (!metadataMap.has(imagePath)) {
-				if (initializeImageMetadata(imagePath, metadataMap) === 1) {
-					// error in reading metadata, remove the file from array
-					console.error("Error in reading metadata, removing file from array: ", imagePath);
-					imagePaths.splice(imagePaths.indexOf(imagePath), 1);
+		await new Promise((resolve, reject) => {
+			let nextIndex = 0;
+			let activeCount = 0;
+			let settled = false;
+			let flushingBatch = false;
+			const completedRecords = [];
+
+			const publishRecords = records => {
+				for (const record of records) {
+					metadataMap.set(record.imagePath, record.metadata);
+					validPathSet.add(record.imagePath);
+					if (availablePathSet && !availablePathSet.has(record.imagePath)) {
+						availableImagePaths.push(record.imagePath);
+						availablePathSet.add(record.imagePath);
+					}
 				}
+			};
+
+			const stopWorkers = async () => {
+				await Promise.all(workers.map(worker => worker.terminate()));
+			};
+			const fail = error => {
+				if (settled) return;
+				settled = true;
+				stopWorkers().finally(() => reject(error));
+			};
+			const maybeFinish = () => {
+				if (settled || completedCount !== pendingPaths.length || activeCount > 0 || flushingBatch || completedRecords.length > 0) return;
+				settled = true;
+				stopWorkers().then(resolve, reject);
+			};
+			const flushCompletedRecords = async () => {
+				if (flushingBatch || completedRecords.length === 0) return;
+				flushingBatch = true;
+				try {
+					while (completedRecords.length >= batchSize
+						|| (completedCount === pendingPaths.length && completedRecords.length > 0)) {
+						const batch = completedRecords.splice(0, batchSize);
+						try {
+							await insertMetadataBatchToDB(batch);
+							publishRecords(batch);
+						} catch (error) {
+							console.error(`Error inserting metadata batch into DB: ${error.message}`);
+						}
+					}
+				} finally {
+					flushingBatch = false;
+					if (completedRecords.length >= batchSize
+						|| (completedCount === pendingPaths.length && completedRecords.length > 0)) {
+						void flushCompletedRecords();
+					} else {
+						maybeFinish();
+					}
+				}
+			};
+			const finishIfIdle = () => {
+				if (settled || nextIndex < pendingPaths.length || activeCount > 0) return;
+				void flushCompletedRecords();
+				maybeFinish();
+			};
+			const dispatch = worker => {
+				if (settled || nextIndex >= pendingPaths.length) {
+					finishIfIdle();
+					return;
+				}
+
+				const imagePath = pendingPaths[nextIndex];
+				const id = nextIndex++;
+				activeCount++;
+				worker.postMessage({
+					id,
+					imagePath,
+					absolutePath: PATH.join(PWD, 'public', imagePath),
+					extension: PATH.extname(imagePath)
+				});
+			};
+
+			for (const worker of workers) {
+				worker.on('message', result => {
+					const imagePath = pendingPaths[result.id];
+					if (result.ok) {
+						completedRecords.push({ imagePath, metadata: result.metadata });
+					} else {
+						console.error(`Error initializing metadata for ${imagePath}: ${result.error}`);
+					}
+					activeCount--;
+					completedCount++;
+					if (completedCount % batchSize === 0 || completedCount === pendingPaths.length) {
+						console.log(`Processed metadata for ${completedCount} of ${pendingPaths.length} new files.`);
+					}
+					dispatch(worker);
+					if (completedRecords.length >= batchSize || completedCount === pendingPaths.length) {
+						void flushCompletedRecords();
+					}
+					finishIfIdle();
+				});
+				worker.once('error', fail);
+				worker.once('exit', code => {
+					if (!settled && code !== 0) fail(new Error(`Metadata worker exited with code ${code}`));
+				});
+				dispatch(worker);
 			}
 		});
-		return Promise.all(promises);
-	} catch (error) {
-		console.error(`Error initializing metadata for images: ${error}`);
 	}
+
+	const validImagePaths = pathsToProcess.filter(imagePath => validPathSet.has(imagePath));
+	imagePaths.length = 0;
+	for (const imagePath of validImagePaths) {
+		imagePaths.push(imagePath);
+	}
+	return validImagePaths.length;
 }
 
 function sortByPath(paths, ascending = true) {
