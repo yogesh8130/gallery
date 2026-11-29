@@ -50,6 +50,7 @@ let MODAL_PREV_BUTTON;
 let MODAL_NEXT_FROM_SEARCH_BUTTON;
 let MODAL_PREV_FROM_SEARCH_BUTTON;
 let MODAL_IS_OPENING = false;
+let MODAL_BUTTONS_ENABLED_AT = 0;
 
 let HEADER;
 let HEADER_HEIGHT;
@@ -1237,24 +1238,29 @@ document.addEventListener("DOMContentLoaded", function () {
 	// MODAL SINGLE IMAGE VIEWER
 
 	MODAL_CLOSE_BUTTON.onclick = function () {
+		if (!areModalButtonsEnabled()) return;
 		closeModal();
 	}
 
 	MODAL_NEXT_BUTTON.onclick = function () {
+		if (!areModalButtonsEnabled()) return;
 		console.log('modal next button pressed');
 		showNextImage();
 	}
 
 	MODAL_PREV_BUTTON.onclick = function () {
+		if (!areModalButtonsEnabled()) return;
 		console.log('modal next button pressed');
 		showPreviousImage();
 	}
 
 	MODAL_NEXT_FROM_SEARCH_BUTTON.onclick = function () {
+		if (!areModalButtonsEnabled()) return;
 		showNextImageFromSearch();
 	}
 
 	MODAL_PREV_FROM_SEARCH_BUTTON.onclick = function () {
+		if (!areModalButtonsEnabled()) return;
 		showPreviousImageFromSearch();
 	}
 
@@ -2559,6 +2565,9 @@ async function showModal(fileLink, firstLoad = false, target = null, navigationD
 		}
 	}
 	IS_MODAL_ACTIVE = true;
+	if (!wasModalActive) {
+		MODAL_BUTTONS_ENABLED_AT = Date.now() + 300;
+	}
 
 	requestAnimationFrame(() => setTimeout(() => {
 		if (CURRENT_IMAGE_PATH !== fileLink) return;
@@ -2597,6 +2606,10 @@ async function showModal(fileLink, firstLoad = false, target = null, navigationD
 
 		preloadNeighbors(navigationDirection, fileLink);
 	}, 0));
+}
+
+function areModalButtonsEnabled() {
+	return Date.now() >= MODAL_BUTTONS_ENABLED_AT;
 }
 
 function closeModal() {
