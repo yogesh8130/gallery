@@ -1325,9 +1325,51 @@ document.addEventListener("DOMContentLoaded", function () {
 	let RESULTS_ACTIVE_POINTER_ID = null;
 	let RESULTS_LONG_PRESS_ACTIVATED = false;
 	let RESULTS_SWIPE_TRIGGERED = false;
+	let RESULTS_CHECKBOX_POINTER_ID = null;
+	let RESULTS_CHECKBOX_POINTER = null;
+	const RESULTS_CHECKBOX_CLICKS_TO_SUPPRESS = new WeakMap();
+
+	function getCheckboxAtPointer(event) {
+		const target = event.target instanceof Element ? event.target : null;
+		const directCheckbox = target?.closest('.selectCheckbox');
+		if (directCheckbox) return directCheckbox;
+
+		const checkbox = target?.closest('.result')?.querySelector('.selectCheckbox');
+		if (!checkbox || getComputedStyle(checkbox).display === 'none') return null;
+		const bounds = checkbox.getBoundingClientRect();
+		return event.clientX >= bounds.left && event.clientX <= bounds.right
+			&& event.clientY >= bounds.top && event.clientY <= bounds.bottom
+			? checkbox
+			: null;
+	}
+
+	RESULTS_CONTAINER.addEventListener('click', function (event) {
+		const target = event.target instanceof Element ? event.target : null;
+		const checkbox = target?.closest('.selectCheckbox');
+		if (!checkbox) return;
+
+		const pointerId = RESULTS_CHECKBOX_CLICKS_TO_SUPPRESS.get(checkbox);
+		if (pointerId == null) return;
+		if (typeof event.pointerId === 'number' && event.pointerId !== pointerId) return;
+		if (typeof event.pointerId !== 'number' && !event.sourceCapabilities?.firesTouchEvents) return;
+
+		RESULTS_CHECKBOX_CLICKS_TO_SUPPRESS.delete(checkbox);
+		event.preventDefault();
+		event.stopImmediatePropagation();
+	}, true);
 
 	RESULTS_CONTAINER.addEventListener('pointerdown', function (event) {
 		if (event.shiftKey || event.ctrlKey) return;
+		const checkbox = getCheckboxAtPointer(event);
+		if (checkbox) {
+			RESULTS_CHECKBOX_CLICKS_TO_SUPPRESS.delete(checkbox);
+			if (event.pointerType !== 'mouse' && event.button === 0) {
+				event.preventDefault();
+				RESULTS_CHECKBOX_POINTER_ID = event.pointerId;
+				RESULTS_CHECKBOX_POINTER = checkbox;
+			}
+			return;
+		}
 
 		event.preventDefault();
 		// showPopup('pointerdown');
@@ -1411,6 +1453,19 @@ document.addEventListener("DOMContentLoaded", function () {
 
 	RESULTS_CONTAINER.addEventListener('pointerup', function (event) {
 		if (event.shiftKey || event.ctrlKey) return;
+		const checkbox = getCheckboxAtPointer(event);
+		if (RESULTS_CHECKBOX_POINTER_ID === event.pointerId) {
+			event.preventDefault();
+			if (checkbox === RESULTS_CHECKBOX_POINTER) {
+				RESULTS_CHECKBOX_CLICKS_TO_SUPPRESS.set(checkbox, event.pointerId);
+				checkbox.checked = !checkbox.checked;
+				handleSelectionCheckboxInput(checkbox);
+			}
+			RESULTS_CHECKBOX_POINTER_ID = null;
+			RESULTS_CHECKBOX_POINTER = null;
+			return;
+		}
+		if (checkbox) return;
 
 		event.preventDefault();
 		// showPopup('pointerup');
@@ -1473,6 +1528,10 @@ document.addEventListener("DOMContentLoaded", function () {
 			LONG_PRESS_TIMEOUT = null;
 		}
 		RESULTS_ACTIVE_POINTER_ID = null;
+		if (RESULTS_CHECKBOX_POINTER_ID === event.pointerId) {
+			RESULTS_CHECKBOX_POINTER_ID = null;
+			RESULTS_CHECKBOX_POINTER = null;
+		}
 	});
 
 
