@@ -2264,7 +2264,7 @@ function newSearch(searchText, sortBy, sortAsc, sortButton) {
 	const pagesLoadedBeforeNewSearch = CURRENT_PAGE_NUMBER;
 	CURRENT_PAGE_NUMBER = 1;
 
-	deselectAllImages();
+	resetSelectionState();
 	LAST_VIEWED_IMAGE_ID = null;
 
 	const nextOfMaxSelectedImageSrc = document.getElementById(`image${MAX_SELECTED_IMAGE_INDEX + 1}`)?.dataset.src;
@@ -2844,6 +2844,15 @@ function deselectAllImages() {
 		deselectImage(image);
 	});
 	udpateSelectedFilesCount()
+}
+
+function resetSelectionState() {
+	deselectAllImages();
+	SELECTION_MODE = false;
+	ALL_FILES_SELECTED = false;
+	LAST_SELECTED_IMAGE_INDEX = undefined;
+	MAX_SELECTED_IMAGE_INDEX = -1;
+	document.querySelectorAll('.selectCheckbox').forEach(element => element.style.display = 'none');
 }
 
 function invertSelection() {
