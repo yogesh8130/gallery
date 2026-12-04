@@ -71,20 +71,39 @@ const GALLERY_SUPPRESSED_CLICKS = new WeakSet();
 const PRELOAD_CACHE = new Map(); // to keep next images pre-loaded
 const MODAL_NEIGHBOR_CACHE = new Map();
 const MAX_PRELOAD = 5;
+function getPreloadKey(path) {
+	return new URL(path, window.location.href).href;
+}
+
+function cachePreloadedImage(path, image) {
+	const key = getPreloadKey(path);
+	PRELOAD_CACHE.delete(key);
+	PRELOAD_CACHE.set(key, image);
+	while (PRELOAD_CACHE.size > MAX_PRELOAD) {
+		PRELOAD_CACHE.delete(PRELOAD_CACHE.keys().next().value);
+	}
+	return key;
+}
+
 function preloadImage(path) {
-	if (PRELOAD_CACHE.has(path)) return;
+	const key = getPreloadKey(path);
+	if (PRELOAD_CACHE.has(key)) return PRELOAD_CACHE.get(key)._decodePromise;
 
 	const img = new Image();
-	PRELOAD_CACHE.set(path, img);
+	img.decoding = 'async';
+	cachePreloadedImage(path, img);
 	img.src = path;
 
-	img.onload = () => {
-		if (PRELOAD_CACHE.size > MAX_PRELOAD) {
-			const firstKey = PRELOAD_CACHE.keys().next().value;
-			PRELOAD_CACHE.delete(firstKey);
-		}
-	};
-	img.onerror = () => PRELOAD_CACHE.delete(path);
+	img._decodePromise = (img.decode ? img.decode() : new Promise((resolve, reject) => {
+		img.onload = resolve;
+		img.onerror = reject;
+	})).then(() => {
+		return img;
+	}).catch(error => {
+		PRELOAD_CACHE.delete(key);
+		throw error;
+	});
+	return img._decodePromise;
 }
 
 function normalizeModalPath(path) {
@@ -102,7 +121,7 @@ function getModalNeighbors(path) {
 function cacheModalNeighbor(path, direction, neighborPath, shouldPreload = true) {
 	if (!path || !neighborPath) return;
 	getModalNeighbors(path)[direction] = neighborPath;
-	if (shouldPreload && isImage(neighborPath)) preloadImage(neighborPath);
+	if (shouldPreload && isImage(neighborPath)) preloadImage(neighborPath).catch(console.error);
 }
 
 function getModalNeighbor(path, direction) {
@@ -588,13 +607,16 @@ function setModalImageScale(scale, anchorX, anchorY, baseScale = MODAL_IMAGE_SCA
 
 function loadModalImage(src) {
 	const loadId = ++MODAL_IMAGE_LOAD_ID;
-	MODAL_IMAGE.onload = () => {
-		if (loadId === MODAL_IMAGE_LOAD_ID) setModalZoomMode('fit');
-	};
-	MODAL_IMAGE.src = src;
-	if (MODAL_IMAGE.complete && MODAL_IMAGE.naturalWidth) {
+	preloadImage(src).then(image => {
+		if (loadId !== MODAL_IMAGE_LOAD_ID) return;
+		image.className = 'modalViewerImage';
+		MODAL_IMAGE_CONTAINER.replaceChildren(image);
+		MODAL_IMAGE = image;
+		cachePreloadedImage(src, image);
 		setModalZoomMode('fit');
-	}
+	}).catch(error => {
+		if (loadId === MODAL_IMAGE_LOAD_ID) console.error(`Error loading modal image: ${src}`, error);
+	});
 }
 
 function udpateSelectedFilesCount() {
