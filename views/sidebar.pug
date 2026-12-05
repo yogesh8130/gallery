@@ -107,5 +107,7 @@ div#sidebar (onclick = "toggleSidebar(event)")
 	div.bulkRow
 		button(id = 'deleteButton' onclick = 'moveRenameFiles("delete")' 
 		title = 'Del') Delete Selected
+		button(id = 'undoLastOperationButton' onclick = 'undoLastFileOperation()'
+		title = 'Undo') Undo Last Operation
 	div.bulkRow
 		div#folderTree

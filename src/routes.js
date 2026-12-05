@@ -15,7 +15,8 @@ const {
 	sortByDimensions,
 	renameKey,
 	shuffle,
-	moveRenameFiles
+	moveRenameFiles,
+	undoLastFileOperation
 } = require('./fileUtils');
 
 const {
@@ -396,6 +397,16 @@ module.exports = function (router, IMAGE_PATHS, METADATA_MAP, SEARCH_RESULTS, FO
 		};
 
 		res.send(responseData);
+	});
+
+	router.post('/undoLastOperation', (req, res) => {
+		const undoOutput = undoLastFileOperation(IMAGE_PATHS, METADATA_MAP);
+		return res.status(200).json({
+			newImagesData: Object.fromEntries(undoOutput.newImagesData),
+			successCount: undoOutput.successCount,
+			failCount: undoOutput.failCount,
+			hasUndo: undoOutput.hasUndo
+		});
 	});
 
 	router.post('/moveRenameFiles', (req, res) => {

@@ -15,6 +15,8 @@ const {
 	RENAME_LOG_FILE
 } = require('./constants');
 
+const undoHistory = [];
+
 const readImageFiles = async (IMAGE_PATHS, ROOT_IMAGE_PATH, FOLDER_PATHS, depth = 0, maxDepth = 20) => {
 	let files;
 	try {
@@ -378,6 +380,7 @@ function moveRenameFiles(IMAGE_PATHS, METADATA_MAP, FOLDER_PATHS,
 	let successCount = 0;
 	let failCount = 0;
 	let newImagesData = new Map();
+	const undoEntries = [];
 
 	let index = 0;
 	let newFoldersCreated = false;
@@ -395,6 +398,7 @@ function moveRenameFiles(IMAGE_PATHS, METADATA_MAP, FOLDER_PATHS,
 		// For udpating IMAGE_PATHS and METADATA_MAP
 		let currentFilePathRelative = currentFilePath.replace(PWD + '\\public', '');
 		let newFilePathRelative;
+		const previousMetadata = METADATA_MAP.get(currentFilePathRelative);
 
 		// console.log(`operation: ${operation}`);
 
@@ -534,6 +538,14 @@ function moveRenameFiles(IMAGE_PATHS, METADATA_MAP, FOLDER_PATHS,
 				const logMessage = `${new Date().toISOString()}|${currentFilePath}|${newFilePath}|Success\n`;
 				FS.appendFileSync(RENAME_LOG_FILE, logMessage);
 				successCount++;
+				undoEntries.push({
+					imageId,
+					oldFilePath: currentFilePath,
+					newFilePath,
+					oldFilePathRelative: currentFilePathRelative,
+					newFilePathRelative,
+					metadata: previousMetadata
+				});
 				let newImageName, newFolderName, newImageDetails;
 				if (operation !== 'delete') {
 					// updating IMAGE_PATHS	and METADATA_MAP
@@ -574,6 +586,10 @@ function moveRenameFiles(IMAGE_PATHS, METADATA_MAP, FOLDER_PATHS,
 		}
 	});
 
+	if (undoEntries.length > 0) {
+		undoHistory.push(undoEntries);
+	}
+
 	IMAGE_PATHS.sort();
 
 	return {
@@ -581,6 +597,77 @@ function moveRenameFiles(IMAGE_PATHS, METADATA_MAP, FOLDER_PATHS,
 		failCount: failCount,
 		newImagesData: newImagesData,
 		newFoldersCreated: newFoldersCreated
+	};
+}
+
+function undoLastFileOperation(IMAGE_PATHS, METADATA_MAP) {
+	const undoEntries = undoHistory[undoHistory.length - 1];
+	if (!undoEntries) {
+		return { successCount: 0, failCount: 0, newImagesData: new Map(), hasUndo: false };
+	}
+
+	let successCount = 0;
+	let failCount = 0;
+	const newImagesData = new Map();
+	const remainingEntries = [];
+
+	for (const entry of [...undoEntries].reverse()) {
+		try {
+			if (!FS.existsSync(entry.newFilePath)) {
+				throw new Error('The changed file no longer exists');
+			}
+			if (FS.existsSync(entry.oldFilePath)) {
+				throw new Error('The original path is now occupied');
+			}
+
+			FS.renameSync(entry.newFilePath, entry.oldFilePath);
+			const existingMetadata = METADATA_MAP.get(entry.newFilePathRelative) || entry.metadata;
+			if (existingMetadata) {
+				existingMetadata.baseName = PATH.basename(entry.oldFilePathRelative);
+				existingMetadata.directory = PATH.dirname(entry.oldFilePathRelative);
+				METADATA_MAP.set(entry.oldFilePathRelative, existingMetadata);
+			}
+			METADATA_MAP.delete(entry.newFilePathRelative);
+
+			const imagePathIndex = IMAGE_PATHS.indexOf(entry.newFilePathRelative);
+			if (imagePathIndex !== -1) IMAGE_PATHS.splice(imagePathIndex, 1);
+			if (!IMAGE_PATHS.includes(entry.oldFilePathRelative)) IMAGE_PATHS.push(entry.oldFilePathRelative);
+
+			const restoredMetadata = METADATA_MAP.get(entry.oldFilePathRelative);
+			const newImageDetails = restoredMetadata ? compileImageDetailsTemplate({
+				imagePath: entry.oldFilePathRelative,
+				imageLinkEscaped: encodeURIComponent(entry.oldFilePathRelative),
+				imageName: restoredMetadata.baseName,
+				folderName: restoredMetadata.directory,
+				imageResolution: restoredMetadata.resolution,
+				imageSizeReadable: restoredMetadata.sizeReadable
+			}) : null;
+			newImagesData.set(entry.imageId, {
+				newFilePathRelative: entry.oldFilePathRelative,
+				newImageTitle: restoredMetadata?.baseName,
+				newSubTitle: restoredMetadata?.directory,
+				newImageDetails
+			});
+			successCount++;
+		} catch (error) {
+			console.error(`Unable to undo file operation for ${entry.newFilePath}: ${error.message}`);
+			remainingEntries.push(entry);
+			failCount++;
+		}
+	}
+
+	if (remainingEntries.length > 0) {
+		undoHistory[undoHistory.length - 1] = remainingEntries.reverse();
+	} else {
+		undoHistory.pop();
+	}
+	IMAGE_PATHS.sort();
+
+	return {
+		successCount,
+		failCount,
+		newImagesData,
+		hasUndo: undoHistory.length > 0
 	};
 }
 
@@ -596,5 +683,6 @@ module.exports = {
 	sortByDimensions,
 	renameKey,
 	getImagesMetadata,
-	moveRenameFiles
+	moveRenameFiles,
+	undoLastFileOperation
 }

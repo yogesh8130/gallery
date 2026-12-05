@@ -3089,6 +3089,41 @@ function showPreviousImageFromSearch() {
 	scrollToCurrentImage();
 }
 
+function undoLastFileOperation() {
+	fetch('/undoLastOperation', { method: 'POST' })
+		.then(response => response.json())
+		.then(data => {
+			const restoredImages = Object.entries(data.newImagesData || {});
+			restoredImages.forEach(([imageId, restoredData]) => {
+				const image = document.getElementById(imageId);
+				if (!image || restoredData === 'fail') return;
+
+				image.src = restoredData.newFilePathRelative;
+				const resultDiv = document.getElementById(`result${imageId.replace('image', '')}`);
+				if (resultDiv) {
+					resultDiv.style.opacity = '';
+					const imageSidebar = resultDiv.querySelector('.imageSidebar');
+					if (imageSidebar && restoredData.newImageDetails) {
+						imageSidebar.innerHTML = restoredData.newImageDetails;
+					}
+				}
+				if (SELECTED_IMAGES.has(imageId)) {
+					SELECTED_IMAGES.set(imageId, restoredData.newFilePathRelative);
+				}
+			});
+
+			if (data.successCount === 0 && data.failCount === 0) {
+				showPopup('Nothing to undo', 'warn');
+			} else {
+				showPopup(`Undid ${data.successCount} file changes`, data.failCount ? 'warn' : 'info');
+			}
+		})
+		.catch(error => {
+			showPopup(error, 'error');
+			console.error(`Error undoing file operation: ${error}`);
+		});
+}
+
 function moveRenameFiles(operation) {
 	let argument1;
 	let argument2;
