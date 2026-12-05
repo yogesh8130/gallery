@@ -207,6 +207,13 @@ function toggleAnimations(event, animationsCheckbox) {
 	sessionStorage.setItem('animationsEnabled', ANIMATIONS_ENABLED);
 }
 
+function toggleGalleryDetails(galleryDetailsCheckbox) {
+	const showDetailsBelowThumbnails = galleryDetailsCheckbox.checked;
+	document.body.classList.toggle('galleryDetailsOnTap', !showDetailsBelowThumbnails);
+	localStorage.setItem('galleryDetailsEnabled', showDetailsBelowThumbnails);
+	sessionStorage.setItem('galleryDetailsEnabled', showDetailsBelowThumbnails);
+}
+
 function toggleModalFullscreen(event, fullscreenCheckbox) {
 	MODAL_FULLSCREEN_ENABLED = fullscreenCheckbox.checked;
 	localStorage.setItem('modalFullscreenEnabled', MODAL_FULLSCREEN_ENABLED);
@@ -876,6 +883,78 @@ function resultsContainerLongPressHandler(event) {
 	}
 }
 
+function closeGalleryContextMenu() {
+	document.querySelector('.galleryContextMenuOverlay')?.remove();
+}
+
+function showGalleryContextMenu(resultFile, openingPointerId) {
+	closeGalleryContextMenu();
+	const result = resultFile.closest('.result');
+	if (!result) return;
+	const imageDetails = result.querySelector('.infoDiv');
+	if (!imageDetails) return;
+
+	const overlay = document.createElement('div');
+	overlay.className = 'galleryContextMenuOverlay opening';
+	const menu = document.createElement('div');
+	menu.className = 'galleryContextMenu';
+	menu.setAttribute('role', 'dialog');
+	menu.setAttribute('aria-label', 'Image actions');
+	menu.tabIndex = -1;
+	const header = imageDetails.cloneNode(true);
+	header.classList.add('galleryContextHeader');
+	menu.appendChild(header);
+
+	const actions = document.createElement('div');
+	actions.className = 'galleryContextActions';
+	const selectButton = document.createElement('button');
+	selectButton.type = 'button';
+	selectButton.textContent = 'Select image';
+	selectButton.addEventListener('click', () => {
+		selectImage(resultFile);
+		closeGalleryContextMenu();
+	});
+	const deleteButton = document.createElement('button');
+	deleteButton.type = 'button';
+	deleteButton.textContent = 'Delete image';
+	deleteButton.addEventListener('click', () => {
+		deleteFile(decodeURIComponent(resultFile.dataset.src), resultFile.id.replace('image', ''));
+		closeGalleryContextMenu();
+	});
+	const closeButton = document.createElement('button');
+	closeButton.type = 'button';
+	closeButton.textContent = 'Close';
+	closeButton.addEventListener('click', closeGalleryContextMenu);
+	actions.append(selectButton, deleteButton, closeButton);
+	menu.appendChild(actions);
+	overlay.appendChild(menu);
+	overlay.addEventListener('click', event => {
+		if (event.target === overlay) closeGalleryContextMenu();
+	});
+	overlay.addEventListener('keydown', event => {
+		if (event.key === 'Escape') {
+			event.stopPropagation();
+			closeGalleryContextMenu();
+		}
+	});
+	document.body.appendChild(overlay);
+	menu.focus();
+	const enableMenuAfterRelease = event => {
+		if (event.pointerId !== openingPointerId) return;
+		document.removeEventListener('pointerup', enableMenuAfterRelease, true);
+		document.removeEventListener('pointercancel', enableMenuAfterRelease, true);
+		setTimeout(() => overlay.classList.remove('opening'), 0);
+	};
+	document.addEventListener('pointerup', enableMenuAfterRelease, true);
+	document.addEventListener('pointercancel', enableMenuAfterRelease, true);
+
+	const resultBounds = result.getBoundingClientRect();
+	const menuBounds = menu.getBoundingClientRect();
+	const margin = 12;
+	menu.style.left = `${Math.max(margin, Math.min(resultBounds.left + resultBounds.width / 2 - menuBounds.width / 2, window.innerWidth - margin - menuBounds.width))}px`;
+	menu.style.top = `${Math.max(margin, Math.min(resultBounds.top + resultBounds.height / 2 - menuBounds.height / 2, window.innerHeight - margin - menuBounds.height))}px`;
+}
+
 function getGallerySearchOptions(label) {
 	const folderComponents = label.dataset.folderPath.split('/').filter(Boolean);
 	const filename = label.dataset.imageName.replace(/\.[^/.]+$/, '').replace(/-\d+$/, '');
@@ -902,6 +981,7 @@ function getGallerySearchOptions(label) {
 function openGallerySearchOptions(label) {
 	const details = label.closest('.infoDiv');
 	const optionsPanel = details.querySelector('.gallerySearchOptions');
+	const contextHeader = label.closest('.galleryContextHeader');
 	document.querySelectorAll('.gallerySearchOptions.visible').forEach(panel => {
 		if (panel === optionsPanel) return;
 		panel.classList.remove('visible');
@@ -918,8 +998,26 @@ function openGallerySearchOptions(label) {
 		button.title = `Search for ${option.term}; hold or right-click to search ${option.path}`;
 		optionsPanel.appendChild(button);
 	});
+	if (contextHeader) {
+		optionsPanel.classList.add('galleryContextSearchOptions');
+		optionsPanel.style.left = '0px';
+		optionsPanel.style.top = '0px';
+		optionsPanel.style.bottom = 'auto';
+	}
 	optionsPanel.classList.add('visible');
 	optionsPanel.setAttribute('aria-hidden', 'false');
+	if (contextHeader) {
+		const headerBounds = contextHeader.getBoundingClientRect();
+		const panelBounds = optionsPanel.getBoundingClientRect();
+		const margin = 8;
+		const left = Math.max(margin, Math.min(headerBounds.left, window.innerWidth - panelBounds.width - margin));
+		const belowTop = headerBounds.bottom + margin;
+		const top = belowTop + panelBounds.height <= window.innerHeight - margin
+			? belowTop
+			: Math.max(margin, headerBounds.top - panelBounds.height - margin);
+		optionsPanel.style.left = `${left}px`;
+		optionsPanel.style.top = `${top}px`;
+	}
 }
 
 function toggleGallerySearchOptions(label) {
@@ -991,10 +1089,11 @@ function handleGallerySearchPointerDown(event) {
 	const target = event.target instanceof Element ? event.target : null;
 	const option = target?.closest('.gallerySearchOption');
 	const label = target?.closest('.gallerySearchLabel');
-	if ((!option && !label) || event.button !== 0) return;
+	const contextHeader = target?.closest('.galleryContextHeader');
+	if ((!option && !label && !contextHeader) || event.button !== 0) return;
 	event.stopImmediatePropagation();
 	GALLERY_SEARCH_GESTURE = {
-		element: option || label,
+		element: option || label || contextHeader,
 		pointerId: event.pointerId,
 		startX: event.clientX,
 		startY: event.clientY,
@@ -1004,7 +1103,8 @@ function handleGallerySearchPointerDown(event) {
 			if (!gesture || gesture.pointerId !== event.pointerId) return;
 			gesture.triggered = true;
 			if (option) searchGalleryTerm(option.dataset.searchPath);
-			else toggleGallerySearchOptions(label);
+			else if (label) toggleGallerySearchOptions(label);
+			else openGallerySearchOptions(contextHeader.querySelector('.gallerySearchLabel'));
 		}, 400)
 	};
 }
@@ -1045,9 +1145,10 @@ document.addEventListener('click', event => {
 	const target = event.target instanceof Element ? event.target : null;
 	const option = target?.closest('.gallerySearchOption');
 	const label = target?.closest('.gallerySearchLabel');
-	if (!option && !label) return;
-	if (GALLERY_SUPPRESSED_CLICKS.has(option || label)) {
-		GALLERY_SUPPRESSED_CLICKS.delete(option || label);
+	const contextHeader = target?.closest('.galleryContextHeader');
+	if (!option && !label && !contextHeader) return;
+	if (GALLERY_SUPPRESSED_CLICKS.has(option || label || contextHeader)) {
+		GALLERY_SUPPRESSED_CLICKS.delete(option || label || contextHeader);
 		event.preventDefault();
 		event.stopImmediatePropagation();
 		return;
@@ -1055,7 +1156,7 @@ document.addEventListener('click', event => {
 	event.preventDefault();
 	event.stopImmediatePropagation();
 	if (option) searchGalleryTerm(option.dataset.searchTerm);
-	else copyGalleryLabel(label);
+	else if (label) copyGalleryLabel(label);
 }, true);
 document.addEventListener('contextmenu', event => {
 	const target = event.target instanceof Element ? event.target : null;
@@ -1250,6 +1351,16 @@ document.addEventListener("DOMContentLoaded", function () {
 	}
 	document.getElementById('animationsCheckbox').checked = ANIMATIONS_ENABLED;
 
+	let galleryDetailsEnabled = true;
+	if (sessionStorage.galleryDetailsEnabled != null) {
+		galleryDetailsEnabled = JSON.parse(sessionStorage.galleryDetailsEnabled);
+	} else if (localStorage.galleryDetailsEnabled != null) {
+		galleryDetailsEnabled = JSON.parse(localStorage.galleryDetailsEnabled);
+	}
+	const galleryDetailsCheckbox = document.getElementById('galleryDetailsCheckbox');
+	galleryDetailsCheckbox.checked = galleryDetailsEnabled;
+	document.body.classList.toggle('galleryDetailsOnTap', !galleryDetailsEnabled);
+
 	if (sessionStorage.modalFullscreenEnabled != null) {
 		MODAL_FULLSCREEN_ENABLED = JSON.parse(sessionStorage.modalFullscreenEnabled);
 	} else if (localStorage.modalFullscreenEnabled != null) {
@@ -1410,7 +1521,10 @@ document.addEventListener("DOMContentLoaded", function () {
 		RESULTS_START_Y = event.clientY;
 
 		// speed up video
-		if (target && (target.classList.contains('videoFile')) && !target.paused) {
+		if (target && (target.classList.contains('videoFile')) && !target.paused
+			&& !(event.pointerType !== 'mouse'
+				&& document.body.classList.contains('galleryDetailsOnTap')
+				&& !SELECTION_MODE)) {
 			// console.log('video not paused, setting video speedup timeout');
 			LONG_PRESS_TIMEOUT = setTimeout(function () {
 				// console.log(`video sped up ⏩`);
@@ -1422,10 +1536,14 @@ document.addEventListener("DOMContentLoaded", function () {
 		}
 		// select/deselect file
 		if (target && (target.classList.contains('resultFile'))) {
-			// console.log('checking for long press for file selection');
 			LONG_PRESS_TIMEOUT = setTimeout(function () {
-				resultsContainerLongPressHandler(event)
-				// console.log('long press activated, file selected');
+				if (event.pointerType !== 'mouse'
+					&& document.body.classList.contains('galleryDetailsOnTap')
+					&& !SELECTION_MODE) {
+					showGalleryContextMenu(target, event.pointerId);
+				} else {
+					resultsContainerLongPressHandler(event);
+				}
 				LONG_PRESS_TIMEOUT = null;
 				RESULTS_LONG_PRESS_ACTIVATED = true;
 			}, LONG_PRESS_DELAY);

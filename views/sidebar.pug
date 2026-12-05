@@ -48,6 +48,8 @@ div#sidebar (onclick = "toggleSidebar(event)")
 			input(type="checkbox" id="animationsCheckbox" onclick="toggleAnimations(event, this)")
 		label(for="modalFullscreenCheckbox") Fullscreen Viewer
 			input(type="checkbox" id="modalFullscreenCheckbox" onclick="toggleModalFullscreen(event, this)")
+		label(for="galleryDetailsCheckbox") Image Details
+			input(type="checkbox" id="galleryDetailsCheckbox" checked onclick="toggleGalleryDetails(this)")
 	div.bulkRow
 		button(id = 'selectAll' onclick = 'selectAllImages()' 
 		title = 'Ctrl + A (Toggle)') Select all
