@@ -884,18 +884,24 @@ function resultsContainerLongPressHandler(event) {
 }
 
 function closeGalleryContextMenu() {
-	document.querySelector('.galleryContextMenuOverlay')?.remove();
+	const overlay = document.querySelector('.galleryContextMenuOverlay');
+	if (!overlay) return;
+	overlay._cleanup?.();
+	overlay.remove();
 }
 
-function showGalleryContextMenu(resultFile, openingPointerId) {
+function showGalleryContextMenu(resultFile, openingPointer, imageDetailsOverride = null, imagePathOverride = null, imageIdOverride = null) {
 	closeGalleryContextMenu();
-	const result = resultFile.closest('.result');
-	if (!result) return;
-	const imageDetails = result.querySelector('.infoDiv');
+	const result = resultFile?.closest('.result');
+	const imageDetails = imageDetailsOverride?.querySelector('.infoDiv')
+		|| imageDetailsOverride
+		|| result?.querySelector('.infoDiv');
 	if (!imageDetails) return;
+	const imagePath = imagePathOverride || decodeURIComponent(resultFile.dataset.src);
+	const imageId = imageIdOverride || resultFile.id.replace('image', '');
 
 	const overlay = document.createElement('div');
-	overlay.className = 'galleryContextMenuOverlay opening';
+	overlay.className = `galleryContextMenuOverlay${openingPointer ? ' opening' : ''}`;
 	const menu = document.createElement('div');
 	menu.className = 'galleryContextMenu';
 	menu.setAttribute('role', 'dialog');
@@ -910,15 +916,16 @@ function showGalleryContextMenu(resultFile, openingPointerId) {
 	const selectButton = document.createElement('button');
 	selectButton.type = 'button';
 	selectButton.textContent = 'Select image';
+	selectButton.disabled = !resultFile;
 	selectButton.addEventListener('click', () => {
-		selectImage(resultFile);
+		if (resultFile) selectImage(resultFile);
 		closeGalleryContextMenu();
 	});
 	const deleteButton = document.createElement('button');
 	deleteButton.type = 'button';
 	deleteButton.textContent = 'Delete image';
 	deleteButton.addEventListener('click', () => {
-		deleteFile(decodeURIComponent(resultFile.dataset.src), resultFile.id.replace('image', ''));
+		deleteFile(imagePath, imageId);
 		closeGalleryContextMenu();
 	});
 	const closeButton = document.createElement('button');
@@ -929,7 +936,10 @@ function showGalleryContextMenu(resultFile, openingPointerId) {
 	menu.appendChild(actions);
 	overlay.appendChild(menu);
 	overlay.addEventListener('click', event => {
-		if (event.target === overlay) closeGalleryContextMenu();
+		if (event.target !== overlay) return;
+		event.preventDefault();
+		event.stopPropagation();
+		closeGalleryContextMenu();
 	});
 	overlay.addEventListener('keydown', event => {
 		if (event.key === 'Escape') {
@@ -939,20 +949,86 @@ function showGalleryContextMenu(resultFile, openingPointerId) {
 	});
 	document.body.appendChild(overlay);
 	menu.focus();
-	const enableMenuAfterRelease = event => {
-		if (event.pointerId !== openingPointerId) return;
-		document.removeEventListener('pointerup', enableMenuAfterRelease, true);
-		document.removeEventListener('pointercancel', enableMenuAfterRelease, true);
-		setTimeout(() => overlay.classList.remove('opening'), 0);
+	let openingPointerReleased = false;
+	let enableMenuTimer;
+	let dismissingPointerId = null;
+	const enableMenu = () => {
+		clearTimeout(enableMenuTimer);
+		document.removeEventListener('pointerup', handleOpeningPointerEnd, true);
+		document.removeEventListener('pointercancel', handleOpeningPointerEnd, true);
+		document.removeEventListener('click', suppressOpeningClick, true);
+		overlay.classList.remove('opening');
 	};
-	document.addEventListener('pointerup', enableMenuAfterRelease, true);
-	document.addEventListener('pointercancel', enableMenuAfterRelease, true);
+	const handleOutsidePointerDown = event => {
+		if (menu.contains(event.target) && !overlay.classList.contains('opening')) return;
+		event.preventDefault();
+		event.stopImmediatePropagation();
+		dismissingPointerId = event.pointerId;
+		overlay.classList.add('dismissing');
+	};
+	const handleOutsidePointerEnd = event => {
+		if (event.pointerId !== dismissingPointerId) return;
+		event.preventDefault();
+		event.stopImmediatePropagation();
+		closeGalleryContextMenu();
+	};
+	const handleOpeningPointerEnd = event => {
+		if (!openingPointer || event.pointerId !== openingPointer.pointerId) return;
+		document.removeEventListener('pointerup', handleOpeningPointerEnd, true);
+		document.removeEventListener('pointercancel', handleOpeningPointerEnd, true);
+		if (event.type === 'pointercancel') {
+			enableMenu();
+			return;
+		}
+		openingPointerReleased = true;
+		enableMenuTimer = setTimeout(enableMenu, 500);
+	};
+	const suppressOpeningClick = event => {
+		if (!openingPointer || !openingPointerReleased
+			|| Math.hypot(event.clientX - openingPointer.clientX, event.clientY - openingPointer.clientY) > 30) return;
+		event.preventDefault();
+		event.stopImmediatePropagation();
+		enableMenu();
+	};
+	overlay._cleanup = () => {
+		document.removeEventListener('pointerdown', handleOutsidePointerDown, true);
+		document.removeEventListener('pointerup', handleOutsidePointerEnd, true);
+		document.removeEventListener('pointercancel', handleOutsidePointerEnd, true);
+		document.removeEventListener('pointerup', handleOpeningPointerEnd, true);
+		document.removeEventListener('pointercancel', handleOpeningPointerEnd, true);
+		document.removeEventListener('click', suppressOpeningClick, true);
+		clearTimeout(enableMenuTimer);
+	};
+	document.addEventListener('pointerdown', handleOutsidePointerDown, true);
+	document.addEventListener('pointerup', handleOutsidePointerEnd, true);
+	document.addEventListener('pointercancel', handleOutsidePointerEnd, true);
+	if (openingPointer) {
+		document.addEventListener('pointerup', handleOpeningPointerEnd, true);
+		document.addEventListener('pointercancel', handleOpeningPointerEnd, true);
+		document.addEventListener('click', suppressOpeningClick, true);
+	}
 
-	const resultBounds = result.getBoundingClientRect();
 	const menuBounds = menu.getBoundingClientRect();
 	const margin = 12;
-	menu.style.left = `${Math.max(margin, Math.min(resultBounds.left + resultBounds.width / 2 - menuBounds.width / 2, window.innerWidth - margin - menuBounds.width))}px`;
-	menu.style.top = `${Math.max(margin, Math.min(resultBounds.top + resultBounds.height / 2 - menuBounds.height / 2, window.innerHeight - margin - menuBounds.height))}px`;
+	menu.style.left = `${Math.max(margin, window.innerWidth - menuBounds.width - margin)}px`;
+	menu.style.top = `${Math.max(margin, window.innerHeight - menuBounds.height - margin)}px`;
+}
+
+function showCurrentModalContextMenu(openingPointer = null) {
+	if (!CURRENT_IMAGE_PATH) return;
+	const normalizePath = path => decodeURIComponent(path.replace(origin, ''))
+		.replace(/^[/\\]+/, '').replace(/[/\\]+/g, '\\').toLowerCase();
+	const currentPath = normalizePath(CURRENT_IMAGE_PATH);
+	const resultFile = Array.from(RESULTS_CONTAINER.querySelectorAll('.resultFile'))
+		.find(file => normalizePath(file.dataset.src) === currentPath) || null;
+	const imageId = resultFile?.id.replace('image', '') || 'modal';
+	showGalleryContextMenu(
+		resultFile,
+		openingPointer,
+		document.querySelector('.modalImageDetails'),
+		currentPath,
+		imageId
+	);
 }
 
 function getGallerySearchOptions(label) {
@@ -1540,7 +1616,7 @@ document.addEventListener("DOMContentLoaded", function () {
 				if (event.pointerType !== 'mouse'
 					&& document.body.classList.contains('galleryDetailsOnTap')
 					&& !SELECTION_MODE) {
-					showGalleryContextMenu(target, event.pointerId);
+					showGalleryContextMenu(target, event);
 				} else {
 					resultsContainerLongPressHandler(event);
 				}
@@ -1708,6 +1784,18 @@ document.addEventListener("DOMContentLoaded", function () {
 				|| event.target === MODAL,
 			mode: null
 		};
+		const gesture = MODAL_GESTURE;
+		if (event.pointerType !== 'mouse' && gesture.startedOnImage) {
+			gesture.longPressTimer = setTimeout(() => {
+				if (MODAL_GESTURE !== gesture || gesture.mode || !IS_MODAL_ACTIVE) return;
+				gesture.mode = 'contextmenu';
+				showCurrentModalContextMenu({
+					pointerId: event.pointerId,
+					clientX: event.clientX,
+					clientY: event.clientY
+				});
+			}, 400);
+		}
 		MODAL.setPointerCapture(event.pointerId);
 	});
 
@@ -1717,6 +1805,7 @@ document.addEventListener("DOMContentLoaded", function () {
 		const deltaX = event.clientX - gesture.startX;
 		const deltaY = event.clientY - gesture.startY;
 		if (!gesture.mode && Math.hypot(deltaX, deltaY) > 8) {
+			clearTimeout(gesture.longPressTimer);
 			if (gesture.isDoubleTap && Math.abs(deltaY) > Math.abs(deltaX)) {
 				gesture.mode = 'zoom';
 			} else if (IS_VIEWER_ZOOMED) {
@@ -1762,10 +1851,12 @@ document.addEventListener("DOMContentLoaded", function () {
 		const gesture = MODAL_GESTURE;
 		if (!gesture || event.pointerId !== gesture.pointerId) return;
 		MODAL_GESTURE = null;
+		clearTimeout(gesture.longPressTimer);
 		const deltaX = event.clientX - gesture.startX;
 		const deltaY = event.clientY - gesture.startY;
 		const moved = Math.hypot(deltaX, deltaY) > 8;
 
+		if (gesture.mode === 'contextmenu') return;
 		if (gesture.mode === 'zoom') return;
 		if (gesture.mode === 'navigate') {
 			const direction = Math.abs(deltaX) > Math.abs(deltaY)
@@ -1814,13 +1905,18 @@ document.addEventListener("DOMContentLoaded", function () {
 
 	MODAL.addEventListener('pointerup', finishModalGesture);
 	MODAL.addEventListener('pointercancel', function (event) {
-		if (MODAL_GESTURE?.pointerId === event.pointerId) MODAL_GESTURE = null;
+		if (MODAL_GESTURE?.pointerId === event.pointerId) {
+			clearTimeout(MODAL_GESTURE.longPressTimer);
+			MODAL_GESTURE = null;
+		}
 	});
 
 	MODAL.addEventListener('contextmenu', function (event) {
 		if (!IS_MODAL_ACTIVE || MODAL_VIDEO_CONTAINER.style.display === 'block') return;
 		event.preventDefault();
-		toggleModalControlsTransparency();
+		if (event.button === 2 || event.pointerType === 'mouse') {
+			showCurrentModalContextMenu();
+		}
 	});
 
 	MODAL.addEventListener('wheel', function (event) {
@@ -2583,9 +2679,8 @@ function deleteFile(imageLinkRelative, index) {
 			const newImagesData = new Map(Object.entries(data.newImagesData));
 			newImagesData.forEach((newImageData, imageId) => {
 				showPopup("File Deleted", "warn");
-				elementToRemove = document.getElementById("result" + index);
-				// elementToRemove.style.display = "none";
-				elementToRemove.style.opacity = "5%";
+				const elementToRemove = document.getElementById("result" + index);
+				if (elementToRemove) elementToRemove.style.opacity = "5%";
 			});
 		})
 		.catch(error => {

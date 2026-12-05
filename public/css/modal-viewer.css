@@ -11,6 +11,103 @@
 	touch-action: none;
 }
 
+.galleryContextMenuOverlay {
+	position: fixed;
+	inset: 0;
+	z-index: 30;
+	background: rgb(0 0 0 / 42%);
+	user-select: none;
+	-webkit-user-select: none;
+	-webkit-touch-callout: none;
+}
+
+.galleryContextMenuOverlay.opening {
+	pointer-events: none;
+}
+
+.galleryContextMenuOverlay.dismissing {
+	background: transparent;
+}
+
+.galleryContextMenuOverlay.dismissing .galleryContextMenu {
+	visibility: hidden;
+}
+
+.galleryContextMenu {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: min(28rem, calc(100vw - 24px));
+	max-height: calc(100vh - 24px);
+	overflow: auto;
+	padding: 0.8rem;
+	border: 1px solid rgb(255 255 255 / 28%);
+	border-radius: 6px;
+	background: rgb(18 20 19 / 98%);
+	box-shadow: 0 8px 28px rgb(0 0 0 / 70%);
+	color: white;
+	user-select: none;
+	-webkit-user-select: none;
+	-webkit-touch-callout: none;
+}
+
+.galleryContextHeader {
+	position: relative;
+	max-width: 100%;
+	margin-bottom: 0.75rem;
+}
+
+.galleryContextHeader .gallerySearchLabel {
+	max-width: 100%;
+	margin: 0.15rem 0;
+	overflow-wrap: anywhere;
+	word-break: break-word;
+}
+
+.galleryContextHeader .marquee3 {
+	margin-right: 0;
+}
+
+.galleryContextHeader .marquee2 {
+	padding: 0.25rem 0;
+	color: rgb(210 210 210);
+	font-size: 0.9rem;
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
+.galleryContextHeader .gallerySearchOptions.galleryContextSearchOptions {
+	position: fixed;
+	left: 0;
+	top: 0;
+	bottom: auto;
+	width: min(28rem, calc(100vw - 16px));
+	max-height: min(45vh, 18rem);
+	z-index: 40;
+}
+
+.galleryContextActions {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+}
+
+.galleryContextActions button {
+	flex: 1;
+	min-width: 0;
+	min-height: 2.5rem;
+	padding: 0.45rem;
+	border: 1px solid rgb(255 255 255 / 24%);
+	border-radius: 4px;
+	background: rgb(255 255 255 / 9%);
+	color: white;
+	font: inherit;
+}
+
+.galleryContextActions button:active {
+	background: rgb(255 255 255 / 22%);
+}
+
 #modal.zoomed .modalNavigationButtonContainer {
 	opacity: 0.35;
 	pointer-events: none;
