@@ -3116,6 +3116,7 @@ function moveRenameFiles(operation) {
 					image.classList.remove('selectedImage');
 				}
 			})
+			if (operation === "delete") resetSelectionState();
 
 			if (newFoldersCreated) {
 				refreshDirectoryTree();
