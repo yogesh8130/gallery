@@ -1313,7 +1313,6 @@ function scrollToCurrentImage(resultId) {
 			block: "nearest",
 			inline: "nearest"
 		});
-		animateImage(document.getElementById(resultId).querySelector('.resultFile').id, 600, 'flash-image');
 	} else {
 		const currentImage = document.getElementById(`image${CURRENT_IMAGE_ID_NUM}`);
 		if (currentImage) {
@@ -1330,12 +1329,6 @@ function scrollToCurrentImage(resultId) {
 function getRandom(arr) {
 	const randomIndex = Math.floor(Math.random() * arr.length);
 	return arr[randomIndex];
-}
-
-function animateImage(imageId, duration = 1000, className = 'flash-image') {
-	const image = document.getElementById(imageId);
-	image.classList.add(className);
-	setTimeout(() => image.classList.remove(className), duration);
 }
 
 document.addEventListener("DOMContentLoaded", function () {
