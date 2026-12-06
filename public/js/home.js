@@ -890,6 +890,16 @@ function closeGalleryContextMenu() {
 	overlay.remove();
 }
 
+function downloadGalleryImage(imagePath) {
+	const normalizedPath = imagePath.replace(/\\/g, '/').replace(/^\/+/, '');
+	const downloadLink = document.createElement('a');
+	downloadLink.href = `/${normalizedPath.split('/').map(encodeURIComponent).join('/')}`;
+	downloadLink.download = normalizedPath.split('/').pop();
+	document.body.appendChild(downloadLink);
+	downloadLink.click();
+	downloadLink.remove();
+}
+
 function showGalleryContextMenu(resultFile, openingPointer, imageDetailsOverride = null, imagePathOverride = null, imageIdOverride = null) {
 	closeGalleryContextMenu();
 	const result = resultFile?.closest('.result');
@@ -921,6 +931,13 @@ function showGalleryContextMenu(resultFile, openingPointer, imageDetailsOverride
 		if (resultFile) selectImage(resultFile);
 		closeGalleryContextMenu();
 	});
+	const downloadButton = document.createElement('button');
+	downloadButton.type = 'button';
+	downloadButton.textContent = 'Download image';
+	downloadButton.addEventListener('click', () => {
+		downloadGalleryImage(imagePath);
+		closeGalleryContextMenu();
+	});
 	const deleteButton = document.createElement('button');
 	deleteButton.type = 'button';
 	deleteButton.textContent = 'Delete image';
@@ -932,7 +949,7 @@ function showGalleryContextMenu(resultFile, openingPointer, imageDetailsOverride
 	closeButton.type = 'button';
 	closeButton.textContent = 'Close';
 	closeButton.addEventListener('click', closeGalleryContextMenu);
-	actions.append(selectButton, deleteButton, closeButton);
+	actions.append(selectButton, downloadButton, deleteButton, closeButton);
 	menu.appendChild(actions);
 	overlay.appendChild(menu);
 	overlay.addEventListener('click', event => {
