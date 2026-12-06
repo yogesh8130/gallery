@@ -3153,6 +3153,7 @@ function showNextImageFromSearch() {
 		if (nextImg && nextImg.classList.contains('imageFile')) {
 			loadModalImage(nextImg.src);
 			updateModalImageDetails(nextImg.id);
+			CURRENT_IMAGE_PATH = nextImg.src;
 			CURRENT_IMAGE_ID_NUM++;
 			break;
 		} else {
@@ -3177,6 +3178,7 @@ function showPreviousImageFromSearch() {
 		if (prevImg && prevImg.classList.contains('imageFile')) {
 			loadModalImage(prevImg.src);
 			updateModalImageDetails(prevImg.id);
+			CURRENT_IMAGE_PATH = prevImg.src;
 			CURRENT_IMAGE_ID_NUM--;
 			break;
 		} else {
