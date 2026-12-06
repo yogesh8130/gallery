@@ -1931,12 +1931,17 @@ document.addEventListener("DOMContentLoaded", function () {
 		}, 250);
 
 		if (!event.ctrlKey) {
-			if (!isNewWheelBurst) return;
 			if (event.deltaY > 0) {
-				if (GLOBAL_TRAVERSAL_MODE) showNextImage();
+				if (event.shiftKey) {
+					if (GLOBAL_TRAVERSAL_MODE) showNextImageFromSearch();
+					else showNextImage();
+				} else if (GLOBAL_TRAVERSAL_MODE) showNextImage();
 				else showNextImageFromSearch();
 			} else {
-				if (GLOBAL_TRAVERSAL_MODE) showPreviousImage();
+				if (event.shiftKey) {
+					if (GLOBAL_TRAVERSAL_MODE) showPreviousImageFromSearch();
+					else showPreviousImage();
+				} else if (GLOBAL_TRAVERSAL_MODE) showPreviousImage();
 				else showPreviousImageFromSearch();
 			}
 			return;
