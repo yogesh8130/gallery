@@ -947,7 +947,11 @@ function showGalleryContextMenu(resultFile, openingPointer, imageDetailsOverride
 			closeGalleryContextMenu();
 		}
 	});
-	document.body.appendChild(overlay);
+	['pointerdown', 'pointerup', 'pointercancel'].forEach(type => {
+		overlay.addEventListener(type, event => event.stopPropagation());
+	});
+	const menuHost = document.fullscreenElement === MODAL ? MODAL : document.body;
+	menuHost.appendChild(overlay);
 	menu.focus();
 	let openingPointerReleased = false;
 	let enableMenuTimer;
