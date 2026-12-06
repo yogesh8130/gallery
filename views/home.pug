@@ -32,7 +32,7 @@ html
 								title = 'Videos') Videos
 						.horizontal
 							div.buttonControls#sliderContainer
-								label(for = "slider") Zoom
+								label(for = "slider" onclick = 'const slider = document.getElementById("slider"); slider.value = 1; slider.dispatchEvent(new Event("change"))') Zoom
 								button#increaseZoomButton(onclick = 'document.getElementById("slider").stepDown(); document.getElementById("slider").dispatchEvent(new Event("change"))') ➖
 								input.slider(
 									type = "range" 
