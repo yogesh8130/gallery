@@ -614,9 +614,11 @@ function setModalImageScale(scale, anchorX, anchorY, baseScale = MODAL_IMAGE_SCA
 
 function loadModalImage(src) {
 	const loadId = ++MODAL_IMAGE_LOAD_ID;
+	MODAL_IMAGE.style.visibility = 'hidden';
 	preloadImage(src).then(image => {
 		if (loadId !== MODAL_IMAGE_LOAD_ID) return;
 		image.className = 'modalViewerImage';
+		image.style.visibility = 'visible';
 		MODAL_IMAGE_CONTAINER.replaceChildren(image);
 		MODAL_IMAGE = image;
 		cachePreloadedImage(src, image);
