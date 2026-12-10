@@ -144,7 +144,15 @@ function cachePreloadedImage(path, image) {
 
 function preloadImage(path) {
 	const key = getPreloadKey(path);
-	if (PRELOAD_CACHE.has(key)) return PRELOAD_CACHE.get(key)._decodePromise;
+	if (PRELOAD_CACHE.has(key)) {
+		const cachedImage = PRELOAD_CACHE.get(key);
+		if (cachedImage._decodePromise) return cachedImage._decodePromise;
+		if (cachedImage.complete && cachedImage.naturalWidth) {
+			cachedImage._decodePromise = Promise.resolve(cachedImage);
+			return cachedImage._decodePromise;
+		}
+		PRELOAD_CACHE.delete(key);
+	}
 
 	const img = new Image();
 	img.decoding = 'async';
@@ -683,6 +691,21 @@ function loadModalImage(src) {
 	}).catch(error => {
 		if (loadId === MODAL_IMAGE_LOAD_ID) console.error(`Error loading modal image: ${src}`, error);
 	});
+}
+
+function installGalleryImageInModal(src, image) {
+	MODAL_IMAGE_LOAD_ID++;
+	const galleryCopy = image.cloneNode(false);
+	galleryCopy.style.viewTransitionName = '';
+	image.replaceWith(galleryCopy);
+	image.removeAttribute('id');
+	image.style.viewTransitionName = '';
+	image.className = 'modalViewerImage';
+	image.style.visibility = 'visible';
+	MODAL_IMAGE_CONTAINER.replaceChildren(image);
+	MODAL_IMAGE = image;
+	cachePreloadedImage(src, image);
+	setModalZoomMode('fit');
 }
 
 function udpateSelectedFilesCount() {
@@ -2976,6 +2999,7 @@ async function showModal(fileLink, firstLoad = false, target = null, navigationD
 	}
 	const previousImagePath = CURRENT_IMAGE_PATH;
 	const wasModalActive = IS_MODAL_ACTIVE;
+	let openTransitionFinished = Promise.resolve();
 	if (!wasModalActive && MODAL_FULLSCREEN_ENABLED) {
 		MODAL_OPEN_PENDING = true;
 		await requestModalFullscreen();
@@ -3010,15 +3034,17 @@ async function showModal(fileLink, firstLoad = false, target = null, navigationD
 		}
 		if (firstLoad) {
 			if (ANIMATIONS_ENABLED) {
-				// using view transition for zoom in animation
-				document.startViewTransition(() => {
+				let needsImageLoad = !target?.complete || !target.naturalWidth;
+				target ? target.style.viewTransitionName = 'modalZoomIn' : null;
+				openTransitionFinished = document.startViewTransition(() => {
 					target ? target.style.viewTransitionName = '' : null;
 					MODAL.style.viewTransitionName = 'modalZoomIn';
 					MODAL.style.display = 'block';
-					loadModalImage(fileLink);
-				}).finished.then(() => {
+					if (!needsImageLoad) installGalleryImageInModal(fileLink, target);
+				}).finished.catch(() => {}).then(() => {
 					MODAL.style.viewTransitionName = '';
-				})
+					if (needsImageLoad && CURRENT_IMAGE_PATH === fileLink) loadModalImage(fileLink);
+				});
 			} else {
 				MODAL.style.display = 'block';
 				loadModalImage(fileLink);
@@ -3032,9 +3058,15 @@ async function showModal(fileLink, firstLoad = false, target = null, navigationD
 		// FIX: was 300ms of silently ignored button taps. The ghost-click guard now swallows the opening tap's click,
 		// so only a short safety margin is needed.
 		MODAL_BUTTONS_ENABLED_AT = Date.now() + 120;
+		if (firstLoad && !isVideo && ANIMATIONS_ENABLED) {
+			MODAL_BUTTONS_ENABLED_AT = Infinity;
+			openTransitionFinished.then(() => {
+				if (CURRENT_IMAGE_PATH === fileLink) MODAL_BUTTONS_ENABLED_AT = Date.now();
+			});
+		}
 	}
 
-	requestAnimationFrame(() => setTimeout(() => {
+	openTransitionFinished.then(() => {
 		if (CURRENT_IMAGE_PATH !== fileLink) return;
 
 		if (!target && new URLSearchParams(window.location.search).get('sortBy') === 'path') {
@@ -3070,7 +3102,7 @@ async function showModal(fileLink, firstLoad = false, target = null, navigationD
 		}
 
 		preloadNeighbors(navigationDirection, fileLink);
-	}, 0));
+	});
 }
 
 function areModalButtonsEnabled() {
