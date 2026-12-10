@@ -883,7 +883,7 @@ div#popupContainer {
 ::view-transition-new(modalZoomOut) {
 	/* Prevent the default animation,
   so both views remain opacity:1 throughout the transition */
-	animation: none;
+	/* animation: none; */
 	/* Use normal blending,
   so the new view sits on top and obscures the old view */
 	mix-blend-mode: normal;
