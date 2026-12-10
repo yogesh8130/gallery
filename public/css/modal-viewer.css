@@ -15,7 +15,7 @@
 	position: fixed;
 	inset: 0;
 	z-index: 30;
-	background: rgb(0 0 0 / 42%);
+	background: rgb(0 0 0 / 0%);
 	user-select: none;
 	-webkit-user-select: none;
 	-webkit-touch-callout: none;
@@ -40,15 +40,26 @@
 	width: min(28rem, calc(100vw - 24px));
 	max-height: calc(100vh - 24px);
 	overflow: auto;
+	isolation: isolate;
+	outline: none;
 	padding: 0.8rem;
-	border: 1px solid rgb(255 255 255 / 28%);
-	border-radius: 6px;
-	background: rgb(18 20 19 / 98%);
+	border-radius: 5px;
 	box-shadow: 0 8px 28px rgb(0 0 0 / 70%);
 	color: white;
 	user-select: none;
 	-webkit-user-select: none;
 	-webkit-touch-callout: none;
+}
+
+.galleryContextMenu::before {
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	pointer-events: none;
+	border-radius: inherit;
+	background: rgb(18 20 19 / 80%);
+	backdrop-filter: blur(15px);
+	content: '';
 }
 
 .galleryContextHeader {
@@ -97,7 +108,7 @@
 	min-width: 0;
 	min-height: 2.5rem;
 	padding: 0.45rem;
-	border: 1px solid rgb(255 255 255 / 24%);
+	border: none;
 	border-radius: 4px;
 	background: rgb(255 255 255 / 9%);
 	color: white;
