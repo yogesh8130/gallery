@@ -61,12 +61,69 @@ let SIDEBAR;
 let SIDEBAR_TOGGLE_BUTTON;
 
 let LONG_PRESS_TIMEOUT;
-const LONG_PRESS_DELAY = 200;
+const LONG_PRESS_DELAY = 200; // mouse
+// FIX: 200ms made every slightly slow tap on a thumbnail count as a long press (select / context menu)
+// instead of opening the image. Touch gets a longer delay.
+const LONG_PRESS_DELAY_TOUCH = 350;
+// a finger always wobbles a little; movement beyond this cancels a pending long press
+const LONG_PRESS_MOVE_TOLERANCE = 10;
 const DOUBLE_TAP_TIMEOUT = 200;
 const SWIPE_THRESHOLD = 50;
 const SPEEDUP_RATE = 4;
 let GALLERY_SEARCH_GESTURE = null;
-const GALLERY_SUPPRESSED_CLICKS = new WeakSet();
+// FIX: element -> timestamp until which its next click is a ghost click (was a WeakSet cleared with setTimeout 0,
+// which fires BEFORE the click that touch browsers dispatch after pointerup, so the click slipped through)
+const GALLERY_SUPPRESSED_CLICKS = new WeakMap();
+const GALLERY_CLICK_SUPPRESS_MS = 800;
+
+// ---------------------------------------------------------------------------
+// FIX: global ghost-click guard.
+// Touch browsers dispatch `click` AFTER pointerup, hit-tested at the finger position at that moment. When pointerup
+// itself opens/closes UI (opens the modal, shows a context menu, ...) that click lands on whatever is now under the
+// finger (modal buttons, menu items, search labels) and triggers a second action from a single touch.
+// This listener is registered first and in the capture phase so it runs before every other click handler.
+// A new pointerdown always ends the guard, so a deliberate next tap is never swallowed.
+// Only trusted (real user) clicks are suppressed, programmatic .click() calls are untouched.
+// ---------------------------------------------------------------------------
+let GHOST_CLICK_GUARD_UNTIL = 0;
+let GHOST_CLICK_GUARD_PENDING = false;
+
+// call from a pointerup handler (or anywhere the pointer is already released)
+function suppressGhostClicks(duration = 450) {
+	GHOST_CLICK_GUARD_UNTIL = performance.now() + duration;
+}
+
+// call while the finger is still down (e.g. from a long-press timer); the guard starts when the pointer is released
+function suppressGhostClicksAfterRelease() {
+	GHOST_CLICK_GUARD_PENDING = true;
+}
+
+document.addEventListener('pointerdown', () => {
+	GHOST_CLICK_GUARD_UNTIL = 0;
+	GHOST_CLICK_GUARD_PENDING = false;
+}, true);
+['pointerup', 'pointercancel'].forEach(type => {
+	document.addEventListener(type, () => {
+		if (!GHOST_CLICK_GUARD_PENDING) return;
+		GHOST_CLICK_GUARD_PENDING = false;
+		suppressGhostClicks();
+	}, true);
+});
+document.addEventListener('click', event => {
+	if (!event.isTrusted || performance.now() >= GHOST_CLICK_GUARD_UNTIL) return;
+	GHOST_CLICK_GUARD_UNTIL = 0;
+	event.preventDefault();
+	event.stopImmediatePropagation();
+}, true);
+
+// FIX: while a View Transition runs, the transition overlay sits on top of the page and swallows every touch until the
+// animation ends ("touches only start working after a moment" after opening / closing the modal).
+// Let touches fall through to the real elements underneath.
+(function allowInputDuringViewTransitions() {
+	const style = document.createElement('style');
+	style.textContent = '::view-transition { pointer-events: none; }';
+	(document.head || document.documentElement).appendChild(style);
+})();
 
 const PRELOAD_CACHE = new Map(); // to keep next images pre-loaded
 const MODAL_NEIGHBOR_CACHE = new Map();
@@ -904,6 +961,12 @@ function downloadGalleryImage(imagePath) {
 
 function showGalleryContextMenu(resultFile, openingPointer, imageDetailsOverride = null, imagePathOverride = null, imageIdOverride = null) {
 	closeGalleryContextMenu();
+	// FIX: a gesture left over from tapping a label in the previous menu could match the new opening pointer and
+	// swallow its pointerup, so the menu stayed in its "opening" (dismiss-on-touch) state.
+	if (GALLERY_SEARCH_GESTURE) {
+		clearTimeout(GALLERY_SEARCH_GESTURE.timer);
+		GALLERY_SEARCH_GESTURE = null;
+	}
 	const result = resultFile?.closest('.result');
 	const imageDetails = imageDetailsOverride?.querySelector('.infoDiv')
 		|| imageDetailsOverride
@@ -977,13 +1040,20 @@ function showGalleryContextMenu(resultFile, openingPointer, imageDetailsOverride
 	let dismissingPointerId = null;
 	const enableMenu = () => {
 		clearTimeout(enableMenuTimer);
-		document.removeEventListener('pointerup', handleOpeningPointerEnd, true);
-		document.removeEventListener('pointercancel', handleOpeningPointerEnd, true);
+		window.removeEventListener('pointerup', handleOpeningPointerEnd, true);
+		window.removeEventListener('pointercancel', handleOpeningPointerEnd, true);
 		document.removeEventListener('click', suppressOpeningClick, true);
 		overlay.classList.remove('opening');
 	};
 	const handleOutsidePointerDown = event => {
 		if (menu.contains(event.target) && !overlay.classList.contains('opening')) return;
+		// FIX: while the menu is still "opening" (finger of the long press just lifted) a touch must never dismiss it.
+		// If the opening state was left over, "touching the menu closes it immediately" was the result.
+		if (overlay.classList.contains('opening')) {
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			return;
+		}
 		event.preventDefault();
 		event.stopImmediatePropagation();
 		dismissingPointerId = event.pointerId;
@@ -997,14 +1067,16 @@ function showGalleryContextMenu(resultFile, openingPointer, imageDetailsOverride
 	};
 	const handleOpeningPointerEnd = event => {
 		if (!openingPointer || event.pointerId !== openingPointer.pointerId) return;
-		document.removeEventListener('pointerup', handleOpeningPointerEnd, true);
-		document.removeEventListener('pointercancel', handleOpeningPointerEnd, true);
+		window.removeEventListener('pointerup', handleOpeningPointerEnd, true);
+		window.removeEventListener('pointercancel', handleOpeningPointerEnd, true);
 		if (event.type === 'pointercancel') {
 			enableMenu();
 			return;
 		}
 		openingPointerReleased = true;
-		enableMenuTimer = setTimeout(enableMenu, 500);
+		// FIX: 500ms meant a prompt tap on a menu button was treated as "tap outside" and dismissed the menu
+		clearTimeout(enableMenuTimer);
+		enableMenuTimer = setTimeout(enableMenu, 300);
 	};
 	const suppressOpeningClick = event => {
 		if (!openingPointer || !openingPointerReleased
@@ -1017,17 +1089,19 @@ function showGalleryContextMenu(resultFile, openingPointer, imageDetailsOverride
 		document.removeEventListener('pointerdown', handleOutsidePointerDown, true);
 		document.removeEventListener('pointerup', handleOutsidePointerEnd, true);
 		document.removeEventListener('pointercancel', handleOutsidePointerEnd, true);
-		document.removeEventListener('pointerup', handleOpeningPointerEnd, true);
-		document.removeEventListener('pointercancel', handleOpeningPointerEnd, true);
+		window.removeEventListener('pointerup', handleOpeningPointerEnd, true);
+		window.removeEventListener('pointercancel', handleOpeningPointerEnd, true);
 		document.removeEventListener('click', suppressOpeningClick, true);
 		clearTimeout(enableMenuTimer);
 	};
+	// FIX: safety net, the opening state always ends, even if the opening pointer's pointerup / click never arrives
+	enableMenuTimer = setTimeout(enableMenu, 1500);
 	document.addEventListener('pointerdown', handleOutsidePointerDown, true);
 	document.addEventListener('pointerup', handleOutsidePointerEnd, true);
 	document.addEventListener('pointercancel', handleOutsidePointerEnd, true);
 	if (openingPointer) {
-		document.addEventListener('pointerup', handleOpeningPointerEnd, true);
-		document.addEventListener('pointercancel', handleOpeningPointerEnd, true);
+		window.addEventListener('pointerup', handleOpeningPointerEnd, true);
+		window.addEventListener('pointercancel', handleOpeningPointerEnd, true);
 		document.addEventListener('click', suppressOpeningClick, true);
 	}
 
@@ -1191,6 +1265,10 @@ function handleGallerySearchPointerDown(event) {
 	const contextHeader = target?.closest('.galleryContextHeader');
 	if ((!option && !label && !contextHeader) || event.button !== 0) return;
 	event.stopImmediatePropagation();
+	// FIX: a second finger / quick re-press used to overwrite the gesture and leak the first long-press timer
+	if (GALLERY_SEARCH_GESTURE) clearTimeout(GALLERY_SEARCH_GESTURE.timer);
+	// a new press on this element means any pending "ignore the next click" belongs to an older gesture
+	GALLERY_SUPPRESSED_CLICKS.delete(option || label || contextHeader);
 	GALLERY_SEARCH_GESTURE = {
 		element: option || label || contextHeader,
 		pointerId: event.pointerId,
@@ -1227,8 +1305,10 @@ function handleGallerySearchPointerEnd(event) {
 		&& gesture.element.classList.contains('gallerySearchLabel')
 		&& !gesture.triggered;
 	if (gesture.triggered || shouldCopy) {
-		GALLERY_SUPPRESSED_CLICKS.add(gesture.element);
-		setTimeout(() => GALLERY_SUPPRESSED_CLICKS.delete(gesture.element), 0);
+		// FIX: suppress by time window (consumed by the click handler or expiring), not by setTimeout(0)
+		if (event.type === 'pointerup') {
+			GALLERY_SUPPRESSED_CLICKS.set(gesture.element, performance.now() + GALLERY_CLICK_SUPPRESS_MS);
+		}
 		event.preventDefault();
 	}
 	if (shouldCopy) copyGalleryLabel(gesture.element);
@@ -1246,11 +1326,14 @@ document.addEventListener('click', event => {
 	const label = target?.closest('.gallerySearchLabel');
 	const contextHeader = target?.closest('.galleryContextHeader');
 	if (!option && !label && !contextHeader) return;
-	if (GALLERY_SUPPRESSED_CLICKS.has(option || label || contextHeader)) {
+	const suppressedUntil = GALLERY_SUPPRESSED_CLICKS.get(option || label || contextHeader);
+	if (suppressedUntil !== undefined) {
 		GALLERY_SUPPRESSED_CLICKS.delete(option || label || contextHeader);
-		event.preventDefault();
-		event.stopImmediatePropagation();
-		return;
+		if (performance.now() < suppressedUntil) {
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			return;
+		}
 	}
 	event.preventDefault();
 	event.stopImmediatePropagation();
@@ -1548,6 +1631,7 @@ document.addEventListener("DOMContentLoaded", function () {
 	let RESULTS_START_X = 0;
 	let RESULTS_START_Y = 0;
 	let RESULTS_ACTIVE_POINTER_ID = null;
+	let RESULTS_ACTIVE_TARGET = null;
 	let RESULTS_LONG_PRESS_ACTIVATED = false;
 	let RESULTS_SWIPE_TRIGGERED = false;
 	let RESULTS_CHECKBOX_POINTER_ID = null;
@@ -1573,12 +1657,13 @@ document.addEventListener("DOMContentLoaded", function () {
 		const checkbox = target?.closest('.selectCheckbox');
 		if (!checkbox) return;
 
-		const pointerId = RESULTS_CHECKBOX_CLICKS_TO_SUPPRESS.get(checkbox);
-		if (pointerId == null) return;
-		if (typeof event.pointerId === 'number' && event.pointerId !== pointerId) return;
-		if (typeof event.pointerId !== 'number' && !event.sourceCapabilities?.firesTouchEvents) return;
-
+		// FIX: the entry now holds a timestamp. Previously it was matched by pointerId, and if the browser's click
+		// reported a different/absent pointerId the native click was NOT suppressed: the checkbox toggled twice
+		// (our manual toggle + the native one) and the tap looked like it did nothing.
+		const suppressUntil = RESULTS_CHECKBOX_CLICKS_TO_SUPPRESS.get(checkbox);
+		if (suppressUntil == null) return;
 		RESULTS_CHECKBOX_CLICKS_TO_SUPPRESS.delete(checkbox);
+		if (performance.now() > suppressUntil) return;
 		event.preventDefault();
 		event.stopImmediatePropagation();
 	}, true);
@@ -1608,9 +1693,22 @@ document.addEventListener("DOMContentLoaded", function () {
 		const target = event.target;
 		// console.log(target.classList);
 
+		// FIX: start every gesture from a clean state. A previous gesture that ended in pointercancel (e.g. the browser
+		// took over for scrolling) left RESULTS_SWIPE_TRIGGERED / RESULTS_LONG_PRESS_ACTIVATED stuck at true, so the
+		// NEXT tap was ignored. A previous timer that was never cleared (2nd finger, early returns) also fired later
+		// and selected / opened a menu for no visible reason.
+		if (LONG_PRESS_TIMEOUT) {
+			clearTimeout(LONG_PRESS_TIMEOUT);
+			LONG_PRESS_TIMEOUT = null;
+		}
+		RESULTS_LONG_PRESS_ACTIVATED = false;
+		RESULTS_SWIPE_TRIGGERED = false;
+
 		RESULTS_ACTIVE_POINTER_ID = event.pointerId;
+		RESULTS_ACTIVE_TARGET = target;
 		RESULTS_START_X = event.clientX;
 		RESULTS_START_Y = event.clientY;
+		const longPressDelay = event.pointerType === 'mouse' ? LONG_PRESS_DELAY : LONG_PRESS_DELAY_TOUCH;
 
 		// speed up video
 		if (target && (target.classList.contains('videoFile')) && !target.paused
@@ -1623,7 +1721,7 @@ document.addEventListener("DOMContentLoaded", function () {
 				target.playbackRate = SPEEDUP_RATE;
 				LONG_PRESS_TIMEOUT = null;
 				RESULTS_LONG_PRESS_ACTIVATED = true;
-			}, LONG_PRESS_DELAY);
+			}, longPressDelay);
 			return;
 		}
 		// select/deselect file
@@ -1638,7 +1736,9 @@ document.addEventListener("DOMContentLoaded", function () {
 				}
 				LONG_PRESS_TIMEOUT = null;
 				RESULTS_LONG_PRESS_ACTIVATED = true;
-			}, LONG_PRESS_DELAY);
+				// the click the browser sends after releasing this long press must not open / toggle anything
+				suppressGhostClicksAfterRelease();
+			}, longPressDelay);
 			// console.log('LONG_PRESS_TIMEOUT');
 			// console.log(LONG_PRESS_TIMEOUT);
 
@@ -1660,6 +1760,17 @@ document.addEventListener("DOMContentLoaded", function () {
 			// console.log('swipe triggered, ignored');
 			return
 		};
+
+		// FIX: the finger moved, so this is not a long press any more. The timer used to keep running during
+		// swipes / slow scroll starts and then selected an image or opened the context menu in the middle of them
+		// (two actions from one touch).
+		if (LONG_PRESS_TIMEOUT && Math.hypot(event.clientX - RESULTS_START_X, event.clientY - RESULTS_START_Y) > LONG_PRESS_MOVE_TOLERANCE) {
+			clearTimeout(LONG_PRESS_TIMEOUT);
+			LONG_PRESS_TIMEOUT = null;
+		}
+
+		// a long press already did its job (select / menu / video speed-up): don't also treat the release drag as a swipe
+		if (RESULTS_LONG_PRESS_ACTIVATED) return;
 
 		const deltaX = event.clientX - RESULTS_START_X;
 		if (Math.abs(deltaX) > SWIPE_THRESHOLD) {
@@ -1689,7 +1800,8 @@ document.addEventListener("DOMContentLoaded", function () {
 		if (RESULTS_CHECKBOX_POINTER_ID === event.pointerId) {
 			event.preventDefault();
 			if (checkbox === RESULTS_CHECKBOX_POINTER) {
-				RESULTS_CHECKBOX_CLICKS_TO_SUPPRESS.set(checkbox, event.pointerId);
+				// timestamp window: the native click that follows this touch must not toggle the checkbox a second time
+				RESULTS_CHECKBOX_CLICKS_TO_SUPPRESS.set(checkbox, performance.now() + 800);
 				checkbox.checked = !checkbox.checked;
 				handleSelectionCheckboxInput(checkbox);
 			}
@@ -1709,10 +1821,21 @@ document.addEventListener("DOMContentLoaded", function () {
 
 		const target = event.target;
 
+		// FIX: snapshot and reset ALL gesture state up front, so no code path below (or an exception) can leave
+		// a flag or timer behind for the next tap.
+		const longPressActivated = RESULTS_LONG_PRESS_ACTIVATED;
+		const swipeTriggered = RESULTS_SWIPE_TRIGGERED;
 		RESULTS_ACTIVE_POINTER_ID = null;
+		RESULTS_ACTIVE_TARGET = null;
+		RESULTS_LONG_PRESS_ACTIVATED = false;
+		RESULTS_SWIPE_TRIGGERED = false;
+		if (LONG_PRESS_TIMEOUT) {
+			clearTimeout(LONG_PRESS_TIMEOUT);
+			LONG_PRESS_TIMEOUT = null;
+		}
 
 		// pointer up on video
-		if (!RESULTS_SWIPE_TRIGGERED && target && (target.classList.contains('videoFile')) && (!RESULTS_LONG_PRESS_ACTIVATED || !target.paused)) {
+		if (!swipeTriggered && target && (target.classList.contains('videoFile')) && (!longPressActivated || !target.paused)) {
 			event.preventDefault();
 			// console.log('pointer up on video file');
 			if (target.paused) {
@@ -1730,25 +1853,18 @@ document.addEventListener("DOMContentLoaded", function () {
 		}
 
 		// pointer up on image
-		if (!RESULTS_SWIPE_TRIGGERED && target && (target.classList.contains('imageFile')) && !RESULTS_LONG_PRESS_ACTIVATED) {
+		if (!swipeTriggered && target && (target.classList.contains('imageFile')) && !longPressActivated) {
 			// console.log('pointer up on image file, opening image');
 			MODAL_IS_OPENING = true;
+			// FIX: the modal opens on pointerup, but touch browsers still send the tap's `click` afterwards, hit-tested
+			// on whatever is now under the finger (modal buttons, search labels, ...). Swallow that click.
+			suppressGhostClicks();
 			showModal(target.src, true, target);
-			RESULTS_LONG_PRESS_ACTIVATED = false;
 			// add a timer to prevent immediate closing of modal MODAL_IS_OPENING
 			setTimeout(function () {
 				MODAL_IS_OPENING = false;
 			}, 100);
 		}
-
-		if (LONG_PRESS_TIMEOUT) {
-			// console.log('pointer up, clearing long press timeout', LONG_PRESS_TIMEOUT);
-			clearTimeout(LONG_PRESS_TIMEOUT);
-			LONG_PRESS_TIMEOUT = null;
-		}
-		RESULTS_LONG_PRESS_ACTIVATED = false;
-		RESULTS_SWIPE_TRIGGERED = false;
-		// console.log(`🛑 pointer up, LONG_PRESS_TIMEOUT: ${LONG_PRESS_TIMEOUT}, LONG_PRESS_ACTIVATED: ${RESULTS_LONG_PRESS_ACTIVATED}`);
 	});
 
 	RESULTS_CONTAINER.addEventListener('pointercancel', function (event) {
@@ -1759,7 +1875,17 @@ document.addEventListener("DOMContentLoaded", function () {
 			clearTimeout(LONG_PRESS_TIMEOUT);
 			LONG_PRESS_TIMEOUT = null;
 		}
+		// FIX: pointercancel is what a touch scroll produces (touch-action: pan-y hands the gesture to the browser).
+		// These flags used to survive it, which made the following tap do nothing ("first tap doesn't register").
+		RESULTS_LONG_PRESS_ACTIVATED = false;
+		RESULTS_SWIPE_TRIGGERED = false;
+		// a video that was sped up by a long press would otherwise stay at 4x
+		if (event.pointerId === RESULTS_ACTIVE_POINTER_ID && RESULTS_ACTIVE_TARGET?.classList?.contains('videoFile')
+			&& RESULTS_ACTIVE_TARGET.playbackRate != 1) {
+			RESULTS_ACTIVE_TARGET.playbackRate = 1;
+		}
 		RESULTS_ACTIVE_POINTER_ID = null;
+		RESULTS_ACTIVE_TARGET = null;
 		if (RESULTS_CHECKBOX_POINTER_ID === event.pointerId) {
 			RESULTS_CHECKBOX_POINTER_ID = null;
 			RESULTS_CHECKBOX_POINTER = null;
@@ -1774,6 +1900,9 @@ document.addEventListener("DOMContentLoaded", function () {
 			|| MODAL_VIDEO_CONTAINER.style.display === 'block') return;
 
 		cancelModalPanInertia();
+
+		// FIX: a second finger replaces the gesture; stop the old one's long-press timer so it can't fire later
+		if (MODAL_GESTURE) clearTimeout(MODAL_GESTURE.longPressTimer);
 
 		const now = Date.now();
 		const modalButton = event.target.closest('.modalButton');
@@ -1805,6 +1934,7 @@ document.addEventListener("DOMContentLoaded", function () {
 			gesture.longPressTimer = setTimeout(() => {
 				if (MODAL_GESTURE !== gesture || gesture.mode || !IS_MODAL_ACTIVE) return;
 				gesture.mode = 'contextmenu';
+				suppressGhostClicksAfterRelease();
 				showCurrentModalContextMenu({
 					pointerId: event.pointerId,
 					clientX: event.clientX,
@@ -1812,7 +1942,17 @@ document.addEventListener("DOMContentLoaded", function () {
 				});
 			}, 400);
 		}
-		MODAL.setPointerCapture(event.pointerId);
+		// FIX: capturing the pointer on MODAL re-targets pointerup (and therefore the `click`) to MODAL itself, so the
+		// onclick of the close / next / previous buttons never fired: "buttons don't react on the first touch".
+		// Touch pointers are implicitly captured by the touched element anyway, so only capture for gestures that start
+		// outside the buttons (needed for dragging a mouse outside the window).
+		if (!modalButton) {
+			try {
+				MODAL.setPointerCapture(event.pointerId);
+			} catch (error) {
+				// pointer already gone, nothing to capture
+			}
+		}
 	});
 
 	MODAL.addEventListener('pointermove', function (event) {
@@ -1902,10 +2042,12 @@ document.addEventListener("DOMContentLoaded", function () {
 		}
 		if (moved) {
 			MODAL_LAST_TAP = null;
+			// FIX: the pointer event was passed as `navigateFromPanEdge` (always truthy), which disabled the
+			// "ignore swipes while zoomed" guard inside modalSwipeHandler
 			if (Math.abs(deltaY) > SWIPE_THRESHOLD) {
-				modalSwipeHandler(deltaY > 0 ? 'down' : 'up', event);
+				modalSwipeHandler(deltaY > 0 ? 'down' : 'up', false);
 			} else if (Math.abs(deltaX) > SWIPE_THRESHOLD) {
-				modalSwipeHandler(deltaX > 0 ? 'right' : 'left', event);
+				modalSwipeHandler(deltaX > 0 ? 'right' : 'left', false);
 			}
 			return;
 		}
@@ -2072,6 +2214,9 @@ document.addEventListener("DOMContentLoaded", function () {
 				clearSuppressedFolderLabelTimer = setTimeout(() => {
 					suppressedFolderLabel = null;
 				}, 1000);
+				// FIX: the menu opens right under the finger; releasing it sent a click to the menu item below
+				// (or to the folder label), running a second action from the same touch
+				suppressGhostClicksAfterRelease();
 				showFolderTreeContextMenu(folderLabel, event.clientX, event.clientY);
 			}, 500)
 		};
@@ -2099,6 +2244,7 @@ document.addEventListener("DOMContentLoaded", function () {
 		event.preventDefault();
 		clearTimeout(folderPress?.timer);
 		folderPress = null;
+		suppressGhostClicksAfterRelease();
 		showFolderTreeContextMenu(folderLabel, event.clientX, event.clientY);
 	});
 
@@ -2315,7 +2461,9 @@ window.addEventListener('wheel', function (event) {
 	}
 });
 
-screen.orientation.addEventListener("change", (event) => {
+// FIX: screen.orientation is missing on some browsers; the TypeError aborted the rest of the script (every top-level
+// listener registered below this line would silently never exist)
+screen.orientation?.addEventListener("change", (event) => {
 	scrollToCurrentImage();
 });
 
@@ -2881,7 +3029,9 @@ async function showModal(fileLink, firstLoad = false, target = null, navigationD
 	}
 	IS_MODAL_ACTIVE = true;
 	if (!wasModalActive) {
-		MODAL_BUTTONS_ENABLED_AT = Date.now() + 300;
+		// FIX: was 300ms of silently ignored button taps. The ghost-click guard now swallows the opening tap's click,
+		// so only a short safety margin is needed.
+		MODAL_BUTTONS_ENABLED_AT = Date.now() + 120;
 	}
 
 	requestAnimationFrame(() => setTimeout(() => {
@@ -2930,6 +3080,12 @@ function areModalButtonsEnabled() {
 function closeModal() {
 	if (MODAL_IS_OPENING || MODAL_IS_CLOSING) return;
 	MODAL_IS_CLOSING = true;
+	// FIX: if the fullscreen exit / view transition promise never settles, closing was blocked forever and every
+	// swipe / close tap was silently ignored. Always release the flag after a short while.
+	setTimeout(() => { MODAL_IS_CLOSING = false; }, 1500);
+	// a pending single-tap "toggle controls" must not fire after the modal is gone
+	clearTimeout(MODAL_TAP_TIMER);
+	MODAL_LAST_TAP = null;
 
 	if (CURRENT_IMAGE_ID_NUM != null) {
 		LAST_VIEWED_IMAGE_ID = `image${CURRENT_IMAGE_ID_NUM}`;
