@@ -279,6 +279,13 @@ function toggleGalleryDetails(galleryDetailsCheckbox) {
 	sessionStorage.setItem('galleryDetailsEnabled', showDetailsBelowThumbnails);
 }
 
+function toggleTransparency(transparencyCheckbox) {
+	const transparencyEnabled = transparencyCheckbox.checked;
+	document.documentElement.classList.toggle('noTransparency', !transparencyEnabled);
+	localStorage.setItem('transparencyEnabled', transparencyEnabled);
+	sessionStorage.setItem('transparencyEnabled', transparencyEnabled);
+}
+
 function toggleModalFullscreen(event, fullscreenCheckbox) {
 	MODAL_FULLSCREEN_ENABLED = fullscreenCheckbox.checked;
 	localStorage.setItem('modalFullscreenEnabled', MODAL_FULLSCREEN_ENABLED);
@@ -1565,6 +1572,20 @@ document.addEventListener("DOMContentLoaded", function () {
 		MODAL_FULLSCREEN_ENABLED = JSON.parse(localStorage.modalFullscreenEnabled);
 	}
 	document.getElementById('modalFullscreenCheckbox').checked = MODAL_FULLSCREEN_ENABLED;
+
+	let transparencyEnabled = true;
+	const storedTransparencyEnabled = sessionStorage.transparencyEnabled
+		?? localStorage.transparencyEnabled
+		?? sessionStorage.backdropBlurEnabled
+		?? sessionStorage.modalBlurEnabled
+		?? localStorage.backdropBlurEnabled
+		?? localStorage.modalBlurEnabled;
+	if (storedTransparencyEnabled != null) {
+		transparencyEnabled = JSON.parse(storedTransparencyEnabled);
+	}
+	const transparencyCheckbox = document.getElementById('transparencyCheckbox');
+	transparencyCheckbox.checked = transparencyEnabled;
+	document.documentElement.classList.toggle('noTransparency', !transparencyEnabled);
 
 	// MODAL SINGLE IMAGE VIEWER
 

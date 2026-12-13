@@ -188,6 +188,10 @@ video {
 	background: rgba(0, 0, 0, 0.50);
 }
 
+html.noTransparency .progressBarContainer {
+	background: #000;
+}
+
 .progressBar {
 	position: absolute;
 	top: 0;
@@ -196,6 +200,10 @@ video {
 	height: 2px;
 	background: rgba(255, 255, 255, 0.74);
 	transition: all 0.3s linear;
+}
+
+html.noTransparency .progressBar {
+	background: #fff;
 }
 
 .imageSidebar {
@@ -351,6 +359,10 @@ video {
 	-webkit-touch-callout: none;
 }
 
+html.noTransparency .gallerySearchOptions {
+	background: #101311;
+}
+
 .gallerySearchOptions.visible {
 	opacity: 1;
 	transform: translateY(0);
@@ -368,6 +380,10 @@ video {
 	font-size: 0.85rem;
 	white-space: nowrap;
 	cursor: pointer;
+}
+
+html.noTransparency .gallerySearchOption {
+	background: #303030;
 }
 
 .gallerySearchOption:hover,
@@ -674,6 +690,10 @@ button#renameBulkButton {
 	color: white;
 }
 
+html.noTransparency #scrollToTopButton {
+	background-color: #000;
+}
+
 #scrollToTopBtn:hover {
 	background-color: #333;
 }
@@ -750,6 +770,10 @@ button#renameBulkButton {
 	background-color: #00000073;
 	color: white;
 	cursor: pointer;
+}
+
+html.noTransparency .thumbnailOverlay {
+	background-color: #000;
 }
 
 @media screen and (min-resolution: 100dpi) {

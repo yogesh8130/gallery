@@ -41,14 +41,16 @@ div#sidebar(onclick = "toggleSidebar(event)")
 	div.bulkRow
 		label(for="pinSidebarCheckbox") Pin Sidebar
 			input(type="checkbox" id="pinSidebarCheckbox" onclick="pinSidebar()")
-		label(for="globalTraversalModeCheckbox") Global Navigation Mode
+		label(for="globalTraversalModeCheckbox") Global Navigation
 			input(type="checkbox" id="globalTraversalModeCheckbox" onclick="setGlobalTraversalMode(event, this)")
-		label(for="animationsCheckbox") Animate
-			input(type="checkbox" id="animationsCheckbox" onclick="toggleAnimations(event, this)")
-		label(for="modalFullscreenCheckbox") Fullscreen Viewer
-			input(type="checkbox" id="modalFullscreenCheckbox" onclick="toggleModalFullscreen(event, this)")
 		label(for="galleryDetailsCheckbox") Image Details
 			input(type="checkbox" id="galleryDetailsCheckbox" checked onclick="toggleGalleryDetails(this)")
+		label(for="modalFullscreenCheckbox") Fullscreen Viewer
+			input(type="checkbox" id="modalFullscreenCheckbox" onclick="toggleModalFullscreen(event, this)")
+		label(for="animationsCheckbox") Animations
+			input(type="checkbox" id="animationsCheckbox" onclick="toggleAnimations(event, this)")
+		label(for="transparencyCheckbox") Transparency
+			input(type="checkbox" id="transparencyCheckbox" onclick="toggleTransparency(this)" checked)
 	div.bulkRow
 		button(id = 'selectAll' onclick = 'selectAllImages()' 
 		title = 'Ctrl + A (Toggle)') Select all

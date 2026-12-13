@@ -12,6 +12,31 @@
 	touch-action: none;
 }
 
+html.noTransparency * {
+	backdrop-filter: none !important;
+	-webkit-backdrop-filter: none !important;
+}
+
+html.noTransparency #modal {
+	background-color: #000;
+}
+
+html.noTransparency .galleryContextMenu::before {
+	background: #121413;
+}
+
+html.noTransparency .galleryContextActions button {
+	background: #303030;
+}
+
+html.noTransparency .galleryContextActions button:active {
+	background: #484848;
+}
+
+html.noTransparency .modalImageDetails {
+	background: #000;
+}
+
 .galleryContextMenuOverlay {
 	position: fixed;
 	inset: 0;

@@ -372,6 +372,10 @@ div.pageButtons::-webkit-scrollbar {
 		min-width: 27rem;
 	}
 
+	html.noTransparency .pageButtons a {
+		background-color: #ddd;
+	}
+
 	.pagination a.active {
 		background-color: #4CAF50;
 		color: white;

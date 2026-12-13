@@ -230,6 +230,12 @@ h2 {
 	}
 }
 
+html.noTransparency #fullscreenButton,
+html.noTransparency #sidebarToggleButton,
+html.noTransparency #sidebar {
+	background-color: #000;
+}
+
 .buttonsFlex {
 	gap: 1px;
 }

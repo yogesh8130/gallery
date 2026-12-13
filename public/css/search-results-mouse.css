@@ -129,6 +129,11 @@
 	}
 }
 
+html.noTransparency #sidebarToggleButton,
+html.noTransparency #sidebar {
+	background-color: #000;
+}
+
 .mainDiv {
 	margin-left: 0;
 	transition: all 0.3s ease-in-out;
