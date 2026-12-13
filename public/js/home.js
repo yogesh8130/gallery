@@ -37,6 +37,7 @@ let MODAL_IMAGE_LOAD_ID = 0;
 let MODAL_GESTURE = null;
 let MODAL_LAST_TAP = null;
 let MODAL_TAP_TIMER = null;
+let MODAL_BUTTONS_TRANSPARENCY_TIMER = null;
 let MODAL_WHEEL_BURST_ACTIVE = false;
 let MODAL_WHEEL_BURST_STARTED_ZOOMED = false;
 let MODAL_WHEEL_BURST_TIMER = null;
@@ -949,10 +950,15 @@ function updateModalImageDetails(imageId) {
 function toggleModalControlsTransparency() {
 	const modalButtons = document.querySelectorAll('.modalButton');
 	modalButtons.forEach(button => {
-		button.classList.toggle('transparent');
+		button.classList.remove('transparent');
 	});
-	const modalImageDetails = document.querySelector('.modalImageDetails');
-	modalImageDetails.classList.toggle('transparent');
+	document.querySelector('.modalImageDetails').classList.toggle('transparent');
+	clearTimeout(MODAL_BUTTONS_TRANSPARENCY_TIMER);
+	MODAL_BUTTONS_TRANSPARENCY_TIMER = setTimeout(() => {
+		modalButtons.forEach(button => {
+			button.classList.add('transparent');
+		});
+	}, 300);
 }
 
 function resultsContainerLongPressHandler(event) {
@@ -2393,7 +2399,11 @@ document.addEventListener('keydown', function (event) {
 			}
 			break;
 		case 'i':
-			invertSelection();
+			if (IS_MODAL_ACTIVE) {
+				toggleModalControlsTransparency();
+			} else {
+				invertSelection();
+			}
 			break;
 		case 'f':
 			goFullscreen()

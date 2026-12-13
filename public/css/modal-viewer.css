@@ -33,10 +33,6 @@ html.noTransparency .galleryContextActions button:active {
 	background: #484848;
 }
 
-html.noTransparency .modalImageDetails {
-	background: #000;
-}
-
 .galleryContextMenuOverlay {
 	position: fixed;
 	inset: 0;
@@ -187,13 +183,20 @@ html.noTransparency .modalImageDetails {
 	position: fixed;
 	z-index: 1;
 	display: flex;
-	box-shadow: 4px 4px 10px rgb(0 0 0 / 32%);
-	background: #00000073;
-	border-bottom-right-radius: 10px;
 	padding: 0px 5px 5px 0;
+	text-shadow: 1px 1px 3px rgb(0 0 0);
+	font-weight: bold;
 
 	&.transparent {
 		display: none;
+	}
+
+	& .marquee {
+		color: white;
+
+		& .subTitle {
+			color: white;
+		}
 	}
 }
 
