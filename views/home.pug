@@ -76,6 +76,9 @@ html
 			//- - div.results(onwheel="this.scrollLeft += event.deltaY * 2" 
 				onmouseenter="stopMainScroll()" onmouseleave="allowMainScroll()")
 			div.results
+				div#resultsSelectionControls.resultsSelectionControls(hidden)
+					span#resultsSelectedFilesCount.resultsSelectedFilesCount 0
+					button.resultsDeleteSelectedButton(type = 'button' onclick = 'moveRenameFiles("delete")' title = 'Del') Delete
 				include results.pug
 			if totalPages > 1 && !shuffle
 				div.pagination

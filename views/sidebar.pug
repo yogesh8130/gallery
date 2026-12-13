@@ -57,13 +57,12 @@ div#sidebar(onclick = "toggleSidebar(event)")
 		button(id = 'deSelectAll' onclick = 'resetSelectionState()' 
 		title = 'Ctrl + A (Toggle)') De-select all
 		button(id = 'invertSelection' onclick = 'invertSelection()' 
-		title = 'Invert Selection') Invert
+		title = 'Invert Selection') Invert Selection
+	div.bulkRow
 		button(id = 'clearHistory' onclick = 'clearHistory()' 
 		title = 'Clear History Jumplists') Clear History
 		button(id = 'downloadSelectedFilesButton' onclick = 'downloadSelectedFiles()' title = 'Download all selected files') Download
 		button(id = 'videoPlayerButton' onclick = 'window.open("/vid", "_blank")' title = 'Video Player') Video Player
-	div.bulkRow
-		span(id = 'selectedFilesCount') 0 files selected
 	form.bulkRow(id = 'moveForm')
 		div.customSuggestionField
 			input(type = "text" id = 'moveFilesInput' name = 'moveFilesInput'
@@ -105,6 +104,9 @@ div#sidebar(onclick = "toggleSidebar(event)")
 			placeholder = "Text to substitute" autocomplete = 'on' autocapitalize = 'off')
 			button(id = 'replaceInNameButton' onclick = 'moveRenameFiles("replaceInName")') Replace
 			input(type="submit" hidden)
+	div.bulkRow
+		span(id = 'selectedFilesCount') 0
+		span(id = 'countStaticLabel') files selected
 	div.bulkRow
 		button(id = 'deleteButton' onclick = 'moveRenameFiles("delete")' 
 		title = 'Del') Delete Selected

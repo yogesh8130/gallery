@@ -718,9 +718,12 @@ function installGalleryImageInModal(src, image) {
 function udpateSelectedFilesCount() {
 	const selectedFilesCount = document.getElementById("selectedFilesCount");
 	const selectedImagesCount = SELECTED_IMAGES.size;
+	const selectionCountText = `${selectedImagesCount}`
 
-	selectedFilesCount.textContent = `${selectedImagesCount} ${selectedImagesCount === 1 ? "file" : "files"
-		} selected`;
+	selectedFilesCount.textContent = selectionCountText;
+	const resultsSelectedFilesCount = document.getElementById("resultsSelectedFilesCount");
+	resultsSelectedFilesCount.textContent = selectionCountText;
+	document.getElementById("resultsSelectionControls").hidden = selectedImagesCount === 0;
 }
 
 let SCROLL_Y_BEFORE_FULLSCREEN = 0;

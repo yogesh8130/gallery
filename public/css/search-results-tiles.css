@@ -670,7 +670,8 @@ button#renameBulkButton {
 	margin: 5px;
 }
 
-#selectedFilesCount {
+#selectedFilesCount,
+#countStaticLabel {
 	color: white;
 }
 

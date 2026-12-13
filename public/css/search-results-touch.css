@@ -2,6 +2,48 @@
 	--sidebar-width: 400px;
 }
 
+.resultsSelectionControls {
+	display: flex;
+	align-items: center;
+	gap: .4rem;
+	position: fixed;
+	z-index: 9;
+	left: 0;
+	bottom: 0;
+	padding: .5rem .75rem;
+	color: white;
+	background: rgba(0, 0, 0, .9);
+	border-radius: 0 5px 0 0;
+	backdrop-filter: blur(15px);
+	pointer-events: none;
+}
+
+.resultsSelectionControls[hidden] {
+	display: none;
+}
+
+.resultsSelectedFilesCount {
+	pointer-events: none;
+}
+
+.resultsDeleteSelectedButton {
+	padding: .35rem .5rem;
+	color: white;
+	background: crimson;
+	border: 0;
+	border-radius: 3px;
+	cursor: pointer;
+	pointer-events: auto;
+}
+
+.resultsDeleteSelectedButton:hover {
+	background: #a00020;
+}
+
+html.noTransparency .resultsSelectionControls {
+	background: #000;
+}
+
 html {
 	font-size: 100%;
 }
