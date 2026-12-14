@@ -1044,6 +1044,7 @@ function showGalleryContextMenu(resultFile, openingPointer, imageDetailsOverride
 	});
 	const deleteButton = document.createElement('button');
 	deleteButton.type = 'button';
+	deleteButton.className = 'galleryDeleteButton';
 	deleteButton.textContent = 'Delete image';
 	deleteButton.addEventListener('click', () => {
 		deleteFile(imagePath, imageId);
