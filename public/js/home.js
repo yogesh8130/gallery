@@ -1422,7 +1422,7 @@ function resultsContainerSwipeHandler(swipeDirection, event) {
 		} else if (event.target && event.target.classList.contains('videoFile')) {
 			event.target.requestFullscreen();
 		} else {
-			deselectAllImages();
+			resetSelectionState();
 		}
 		// pointer moved to left
 	} else if (swipeDirection === 'left') {
