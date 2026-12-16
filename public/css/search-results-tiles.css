@@ -166,7 +166,7 @@ i {
 input.selectCheckbox {
 	position: absolute;
 	top: 0;
-	left: 2px;
+	right: 2px;
 	z-index: 1;
 	accent-color: greenyellow;
 }
