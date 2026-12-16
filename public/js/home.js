@@ -943,8 +943,10 @@ function updateModalImageDetails(imageId) {
 	const imageIdNum = parseInt(imageId.toString().replace('image', ''));
 	const modalImageDetails = document.querySelector('.modalImageDetails');
 	const imageDetails = document.querySelector(`#result${imageIdNum} .imageSidebar`);
+	const modalImageCounter = document.getElementById('modalImageCounter');
 
 	modalImageDetails.innerHTML = imageDetails.innerHTML;
+	modalImageCounter.textContent = `${imageIdNum + 1}/${document.getElementById('resultsData').dataset.totalResultCount}`;
 }
 
 function toggleModalControlsTransparency() {
@@ -953,6 +955,7 @@ function toggleModalControlsTransparency() {
 		button.classList.remove('transparent');
 	});
 	document.querySelector('.modalImageDetails').classList.toggle('transparent');
+	document.getElementById('modalImageCounter').classList.toggle('transparent');
 	clearTimeout(MODAL_BUTTONS_TRANSPARENCY_TIMER);
 	MODAL_BUTTONS_TRANSPARENCY_TIMER = setTimeout(() => {
 		modalButtons.forEach(button => {
