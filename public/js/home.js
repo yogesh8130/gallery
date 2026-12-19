@@ -69,6 +69,7 @@ const LONG_PRESS_DELAY_TOUCH = 350;
 // a finger always wobbles a little; movement beyond this cancels a pending long press
 const LONG_PRESS_MOVE_TOLERANCE = 10;
 const DOUBLE_TAP_TIMEOUT = 200;
+const DOUBLE_CLICK_TIMEOUT = 150;
 const SWIPE_THRESHOLD = 50;
 const SPEEDUP_RATE = 4;
 let GALLERY_SEARCH_GESTURE = null;
@@ -691,6 +692,7 @@ function loadModalImage(src) {
 	preloadImage(src).then(image => {
 		if (loadId !== MODAL_IMAGE_LOAD_ID) return;
 		image.className = 'modalViewerImage';
+		image.draggable = false;
 		image.style.visibility = 'visible';
 		MODAL_IMAGE_CONTAINER.replaceChildren(image);
 		MODAL_IMAGE = image;
@@ -709,6 +711,7 @@ function installGalleryImageInModal(src, image) {
 	image.removeAttribute('id');
 	image.style.viewTransitionName = '';
 	image.className = 'modalViewerImage';
+	image.draggable = false;
 	image.style.visibility = 'visible';
 	MODAL_IMAGE_CONTAINER.replaceChildren(image);
 	MODAL_IMAGE = image;
@@ -1483,8 +1486,10 @@ document.addEventListener("DOMContentLoaded", function () {
 	SIDEBAR_TOGGLE_BUTTON = document.getElementById('sidebarToggleButton');
 	MODAL = document.getElementById("modal");
 	MODAL_IMAGE_CONTAINER = document.querySelector('.modalImageContainer');
+	MODAL_IMAGE_CONTAINER.addEventListener('dragstart', event => event.preventDefault());
 	MODAL_IMAGE = document.createElement('img');
 	MODAL_IMAGE.className = 'modalViewerImage';
+	MODAL_IMAGE.draggable = false;
 	MODAL_IMAGE_CONTAINER.appendChild(MODAL_IMAGE);
 	window.addEventListener('resize', () => {
 		if (!MODAL_IMAGE.naturalWidth) return;
@@ -1964,7 +1969,8 @@ document.addEventListener("DOMContentLoaded", function () {
 		const now = Date.now();
 		const modalButton = event.target.closest('.modalButton');
 		const isDoubleTap = !modalButton && MODAL_LAST_TAP
-			&& now - MODAL_LAST_TAP.time < DOUBLE_TAP_TIMEOUT
+			&& MODAL_LAST_TAP.pointerType === event.pointerType
+			&& now - MODAL_LAST_TAP.time < (event.pointerType === 'mouse' ? DOUBLE_CLICK_TIMEOUT : DOUBLE_TAP_TIMEOUT)
 			&& Math.hypot(event.clientX - MODAL_LAST_TAP.x, event.clientY - MODAL_LAST_TAP.y) < 50;
 		if (isDoubleTap) clearTimeout(MODAL_TAP_TIMER);
 		MODAL_GESTURE = {
@@ -2021,6 +2027,8 @@ document.addEventListener("DOMContentLoaded", function () {
 			clearTimeout(gesture.longPressTimer);
 			if (gesture.isDoubleTap && Math.abs(deltaY) > Math.abs(deltaX)) {
 				gesture.mode = 'zoom';
+			} else if (event.pointerType === 'mouse') {
+				gesture.mode = 'pan';
 			} else if (IS_VIEWER_ZOOMED) {
 				const panLimits = getModalPanLimits();
 				const horizontal = Math.abs(deltaX) > Math.abs(deltaY);
@@ -2093,10 +2101,6 @@ document.addEventListener("DOMContentLoaded", function () {
 			cycleModalZoomMode();
 			return;
 		}
-		if (!moved && gesture.startedOnImage && event.pointerType === 'mouse') {
-			closeModal();
-			return;
-		}
 		if (moved) {
 			MODAL_LAST_TAP = null;
 			// FIX: the pointer event was passed as `navigateFromPanEdge` (always truthy), which disabled the
@@ -2109,8 +2113,16 @@ document.addEventListener("DOMContentLoaded", function () {
 			return;
 		}
 
+		if (gesture.startedOnImage && event.pointerType === 'mouse') {
+			MODAL_LAST_TAP = { time: Date.now(), x: event.clientX, y: event.clientY, pointerType: event.pointerType };
+			MODAL_TAP_TIMER = setTimeout(() => {
+				MODAL_LAST_TAP = null;
+				closeModal();
+			}, DOUBLE_CLICK_TIMEOUT);
+		}
+
 		if (gesture.startedOnImage && event.pointerType !== 'mouse') {
-			MODAL_LAST_TAP = { time: Date.now(), x: event.clientX, y: event.clientY };
+			MODAL_LAST_TAP = { time: Date.now(), x: event.clientX, y: event.clientY, pointerType: event.pointerType };
 			MODAL_TAP_TIMER = setTimeout(() => {
 				toggleModalControlsTransparency();
 				MODAL_LAST_TAP = null;
