@@ -1176,7 +1176,7 @@ function showCurrentModalContextMenu(openingPointer = null) {
 
 function getGallerySearchOptions(label) {
 	const folderComponents = label.dataset.folderPath.split('/').filter(Boolean);
-	const filename = label.dataset.imageName.replace(/\.[^/.]+$/, '').replace(/-\d+$/, '');
+	const filename = label.dataset.imageName.replace(/\.[^/.]+$/, '').replace(/(?:-\d+|\s+\(\d+\))$/, '');
 	const components = [...folderComponents, filename];
 	const options = [];
 	let accumulatedPath = '';
@@ -3020,7 +3020,7 @@ function showPopup(message, level, timeout) {
 	popupContainer.style.visibility = 'visible';
 
 	if (!timeout) {
-		timeout = 5000;
+		timeout = 2000;
 	}
 	// Create the popup element
 	const popup = document.createElement('div');
