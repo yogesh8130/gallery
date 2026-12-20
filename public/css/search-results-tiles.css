@@ -393,6 +393,70 @@ html.noTransparency .gallerySearchOption {
 	outline: none;
 }
 
+.gallerySearchActions {
+	position: fixed;
+	display: flex;
+	gap: 0.3rem;
+	padding: 0.35rem;
+	border: 1px solid rgb(255 255 255 / 28%);
+	border-radius: 0.35rem;
+	background: rgb(16 19 17 / 96%);
+	box-shadow: 0 3px 14px rgb(0 0 0 / 65%);
+	z-index: 60;
+	user-select: none;
+	-webkit-user-select: none;
+	-webkit-touch-callout: none;
+}
+
+html.noTransparency .gallerySearchActions {
+	background: #101311;
+}
+
+.gallerySearchAction {
+	padding: 0.3rem 0.55rem;
+	border: 1px solid rgb(255 255 255 / 24%);
+	border-radius: 0.25rem;
+	background: rgb(255 255 255 / 8%);
+	color: white;
+	font: inherit;
+	font-size: 0.85rem;
+	cursor: pointer;
+}
+
+.gallerySearchAction[data-search-action="add"] {
+	background: #176b2c;
+}
+
+.gallerySearchAction[data-search-action="remove"] {
+	background: #8b2424;
+}
+
+.gallerySearchAction[data-search-action="path"] {
+	background: #205a9c;
+}
+
+html.noTransparency .gallerySearchAction {
+	background: #303030;
+}
+
+html.noTransparency .gallerySearchAction[data-search-action="add"] {
+	background: #176b2c;
+}
+
+html.noTransparency .gallerySearchAction[data-search-action="remove"] {
+	background: #8b2424;
+}
+
+html.noTransparency .gallerySearchAction[data-search-action="path"] {
+	background: #205a9c;
+}
+
+.gallerySearchAction:hover,
+.gallerySearchAction:focus-visible {
+	border-color: dodgerblue;
+	outline: none;
+}
+
 .marquee2 {
 	padding-top: 2px;
 	font-size: 0.7rem;

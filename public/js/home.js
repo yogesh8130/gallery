@@ -73,6 +73,11 @@ const DOUBLE_CLICK_TIMEOUT = 150;
 const SWIPE_THRESHOLD = 50;
 const SPEEDUP_RATE = 4;
 let GALLERY_SEARCH_GESTURE = null;
+let GALLERY_SEARCH_ACTION_OPTION = null;
+let GALLERY_SEARCH_ACTION_POPUP = null;
+let GALLERY_SEARCH_ACTION_HIDE_TIMER = null;
+let GALLERY_SEARCH_ACTION_SHOW_TIMER = null;
+let GALLERY_SEARCH_ACTION_PENDING_OPTION = null;
 // FIX: element -> timestamp until which its next click is a ghost click (was a WeakSet cleared with setTimeout 0,
 // which fires BEFORE the click that touch browsers dispatch after pointerup, so the click slipped through)
 const GALLERY_SUPPRESSED_CLICKS = new WeakMap();
@@ -1201,6 +1206,7 @@ function openGallerySearchOptions(label) {
 	const details = label.closest('.infoDiv');
 	const optionsPanel = details.querySelector('.gallerySearchOptions');
 	const contextHeader = label.closest('.galleryContextHeader');
+	hideGallerySearchActions();
 	document.querySelectorAll('.gallerySearchOptions.visible').forEach(panel => {
 		if (panel === optionsPanel) return;
 		panel.classList.remove('visible');
@@ -1214,7 +1220,7 @@ function openGallerySearchOptions(label) {
 		button.textContent = option.term;
 		button.dataset.searchTerm = option.term;
 		button.dataset.searchPath = option.path;
-		button.title = `Search for ${option.term}; hold or right-click to search ${option.path}; middle-click to start a new search excluding this term`;
+		button.title = `Search for ${option.term}; hover or hold for add, remove, and path options; right-click to search ${option.path}; middle-click to exclude this term`;
 		optionsPanel.appendChild(button);
 	});
 	if (contextHeader) {
@@ -1259,13 +1265,63 @@ function searchGalleryTerm(term) {
 	window.open(`/search?view=tiles&searchText=${encodeURIComponent(term)}&sortBy=shuffle`, '_blank');
 }
 
-function excludeTokenFromCurrentSearch(term) {
+function searchGalleryTermInCurrentSearch(term, operator) {
 	const url = new URL(window.location.href);
 	const currentSearchText = url.searchParams.get('searchText') || '';
 	url.searchParams.set('searchText', currentSearchText
-		? `${currentSearchText} !!${term}`
+		? `${currentSearchText} ${operator}${term}`
 		: term);
 	window.open(url.href, '_blank', 'noopener');
+}
+
+function hideGallerySearchActions() {
+	clearTimeout(GALLERY_SEARCH_ACTION_HIDE_TIMER);
+	GALLERY_SEARCH_ACTION_HIDE_TIMER = null;
+	clearTimeout(GALLERY_SEARCH_ACTION_SHOW_TIMER);
+	GALLERY_SEARCH_ACTION_SHOW_TIMER = null;
+	GALLERY_SEARCH_ACTION_PENDING_OPTION = null;
+	GALLERY_SEARCH_ACTION_POPUP?.remove();
+	GALLERY_SEARCH_ACTION_POPUP = null;
+	GALLERY_SEARCH_ACTION_OPTION = null;
+}
+
+function scheduleHideGallerySearchActions() {
+	clearTimeout(GALLERY_SEARCH_ACTION_HIDE_TIMER);
+	GALLERY_SEARCH_ACTION_HIDE_TIMER = setTimeout(hideGallerySearchActions, 250);
+}
+
+function showGallerySearchActions(option) {
+	hideGallerySearchActions();
+	const popup = document.createElement('div');
+	popup.className = 'gallerySearchActions';
+	popup.setAttribute('role', 'group');
+	popup.setAttribute('aria-label', `Search options for ${option.dataset.searchTerm}`);
+	[
+		{ action: 'add', label: 'Add' },
+		{ action: 'remove', label: 'Remove' },
+		{ action: 'path', label: 'Path' }
+	].forEach(({ action, label }) => {
+		const button = document.createElement('button');
+		button.type = 'button';
+		button.className = 'gallerySearchAction';
+		button.dataset.searchAction = action;
+		button.textContent = label;
+		popup.appendChild(button);
+	});
+	document.body.appendChild(popup);
+	GALLERY_SEARCH_ACTION_OPTION = option;
+	GALLERY_SEARCH_ACTION_POPUP = popup;
+
+	const bounds = option.getBoundingClientRect();
+	const popupBounds = popup.getBoundingClientRect();
+	const margin = 8;
+	const left = Math.max(margin, Math.min(
+		bounds.left + (bounds.width - popupBounds.width) / 2,
+		window.innerWidth - popupBounds.width - margin
+	));
+	const top = Math.max(margin, bounds.top - popupBounds.height);
+	popup.style.left = `${left}px`;
+	popup.style.top = `${top}px`;
 }
 
 function copyTextWithExecCommand(text) {
@@ -1334,7 +1390,7 @@ function handleGallerySearchPointerDown(event) {
 			const gesture = GALLERY_SEARCH_GESTURE;
 			if (!gesture || gesture.pointerId !== event.pointerId) return;
 			gesture.triggered = true;
-			if (option) searchGalleryTerm(option.dataset.searchPath);
+			if (option) showGallerySearchActions(option);
 			else if (label) toggleGallerySearchOptions(label);
 			else openGallerySearchOptions(contextHeader.querySelector('.gallerySearchLabel'));
 		}, 400)
@@ -1395,6 +1451,27 @@ document.addEventListener('click', event => {
 	if (option) searchGalleryTerm(option.dataset.searchTerm);
 	else if (label) copyGalleryLabel(label);
 }, true);
+document.addEventListener('click', event => {
+	const target = event.target instanceof Element ? event.target : null;
+	const actionButton = target?.closest('.gallerySearchAction');
+	if (!actionButton || !GALLERY_SEARCH_ACTION_OPTION) return;
+	event.preventDefault();
+	event.stopImmediatePropagation();
+	const option = GALLERY_SEARCH_ACTION_OPTION;
+	const term = option.dataset.searchTerm;
+	switch (actionButton.dataset.searchAction) {
+		case 'add':
+			searchGalleryTermInCurrentSearch(term, '&&');
+			break;
+		case 'remove':
+			searchGalleryTermInCurrentSearch(term, '!!');
+			break;
+		case 'path':
+			searchGalleryTerm(option.dataset.searchPath);
+			break;
+	}
+	hideGallerySearchActions();
+}, true);
 document.addEventListener('auxclick', event => {
 	if (event.button !== 1) return;
 	const target = event.target instanceof Element ? event.target : null;
@@ -1402,7 +1479,7 @@ document.addEventListener('auxclick', event => {
 	if (!option) return;
 	event.preventDefault();
 	event.stopImmediatePropagation();
-	excludeTokenFromCurrentSearch(option.dataset.searchTerm);
+	searchGalleryTermInCurrentSearch(option.dataset.searchTerm, '!!');
 }, true);
 document.addEventListener('contextmenu', event => {
 	const target = event.target instanceof Element ? event.target : null;
@@ -1423,6 +1500,25 @@ document.addEventListener('contextmenu', event => {
 document.addEventListener('mouseover', event => {
 	if (!isMouseHoverAvailable()) return;
 	const target = event.target instanceof Element ? event.target : null;
+	if (target?.closest('.gallerySearchActions')) {
+		clearTimeout(GALLERY_SEARCH_ACTION_HIDE_TIMER);
+		GALLERY_SEARCH_ACTION_HIDE_TIMER = null;
+		return;
+	}
+	const option = target?.closest('.gallerySearchOption');
+	if (option && !option.contains(event.relatedTarget)) {
+		if (GALLERY_SEARCH_ACTION_OPTION !== option) {
+			hideGallerySearchActions();
+			GALLERY_SEARCH_ACTION_PENDING_OPTION = option;
+			GALLERY_SEARCH_ACTION_SHOW_TIMER = setTimeout(() => {
+				if (GALLERY_SEARCH_ACTION_PENDING_OPTION !== option) return;
+				GALLERY_SEARCH_ACTION_SHOW_TIMER = null;
+				GALLERY_SEARCH_ACTION_PENDING_OPTION = null;
+				showGallerySearchActions(option);
+			}, 300);
+		}
+		return;
+	}
 	const label = target?.closest('.gallerySearchLabel');
 	if (!label || label.contains(event.relatedTarget)) return;
 	openGallerySearchOptions(label);
@@ -1430,6 +1526,27 @@ document.addEventListener('mouseover', event => {
 document.addEventListener('mouseout', event => {
 	if (!isMouseHoverAvailable()) return;
 	const target = event.target instanceof Element ? event.target : null;
+	const actionPopup = target?.closest('.gallerySearchActions');
+	if (actionPopup) {
+		if (!actionPopup.contains(event.relatedTarget)
+			&& !GALLERY_SEARCH_ACTION_OPTION?.contains(event.relatedTarget)) {
+			scheduleHideGallerySearchActions();
+		}
+		return;
+	}
+	const option = target?.closest('.gallerySearchOption');
+	if (option && !option.contains(event.relatedTarget)) {
+		if (GALLERY_SEARCH_ACTION_PENDING_OPTION === option) {
+			clearTimeout(GALLERY_SEARCH_ACTION_SHOW_TIMER);
+			GALLERY_SEARCH_ACTION_SHOW_TIMER = null;
+			GALLERY_SEARCH_ACTION_PENDING_OPTION = null;
+		}
+		if (!GALLERY_SEARCH_ACTION_POPUP?.contains(event.relatedTarget)
+			&& GALLERY_SEARCH_ACTION_OPTION === option) {
+			scheduleHideGallerySearchActions();
+		}
+		return;
+	}
 	const details = target?.closest('.infoDiv');
 	if (!details || details.contains(event.relatedTarget)) return;
 	const optionsPanel = details.querySelector('.gallerySearchOptions');
