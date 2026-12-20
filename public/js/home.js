@@ -1189,12 +1189,46 @@ function getGallerySearchOptions(label) {
 	components.forEach(component => {
 		const separators = [...component.matchAll(/ - /g)].map(match => match.index);
 		component.split(' - ').forEach((part, index) => {
-			const term = part.trim();
-			if (!term) return;
 			const componentPrefix = index < separators.length
 				? component.slice(0, separators[index]).trim()
 				: component.trim();
-			options.push({ term, path: `${accumulatedPath}/${componentPrefix}` });
+			const path = `${accumulatedPath}/${componentPrefix}`;
+			const addTerm = term => {
+				const normalizedTerm = term.trim();
+				if (!normalizedTerm) return;
+				const tokens = normalizedTerm.split(/\s+/);
+				if (!tokens.some(token => /^\d{4,}$/.test(token))) {
+					options.push({ term: normalizedTerm, path });
+					return;
+				}
+
+				let textTokens = [];
+				const addTextTokens = () => {
+					if (textTokens.length) options.push({ term: textTokens.join(' '), path });
+					textTokens = [];
+				};
+				tokens.forEach(token => {
+					if (/^\d{4,}$/.test(token)) {
+						addTextTokens();
+						options.push({ term: token, path });
+					} else {
+						textTokens.push(token);
+					}
+				});
+				addTextTokens();
+			};
+			const bracketedText = /\(([^()]*)\)|\[([^[\]]*)\]/g;
+			let previousEnd = 0;
+			let match;
+
+			while ((match = bracketedText.exec(part))) {
+				const bracketTerm = (match[1] ?? match[2]).trim();
+				if (/^\d{1,3}$/.test(bracketTerm)) continue;
+				addTerm(part.slice(previousEnd, match.index));
+				addTerm(bracketTerm);
+				previousEnd = bracketedText.lastIndex;
+			}
+			addTerm(part.slice(previousEnd));
 		});
 		accumulatedPath += `/${component}`;
 	});
