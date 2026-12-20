@@ -1009,7 +1009,7 @@ function downloadGalleryImage(imagePath) {
 	downloadLink.remove();
 }
 
-function showGalleryContextMenu(resultFile, openingPointer, imageDetailsOverride = null, imagePathOverride = null, imageIdOverride = null) {
+function showGalleryContextMenu(resultFile, openingPointer, imageDetailsOverride = null, imagePathOverride = null, imageIdOverride = null, hideSelectImage = false) {
 	closeGalleryContextMenu();
 	// FIX: a gesture left over from tapping a label in the previous menu could match the new opening pointer and
 	// swallow its pointerup, so the menu stayed in its "opening" (dismiss-on-touch) state.
@@ -1038,14 +1038,17 @@ function showGalleryContextMenu(resultFile, openingPointer, imageDetailsOverride
 
 	const actions = document.createElement('div');
 	actions.className = 'galleryContextActions';
-	const selectButton = document.createElement('button');
-	selectButton.type = 'button';
-	selectButton.textContent = 'Select image';
-	selectButton.disabled = !resultFile;
-	selectButton.addEventListener('click', () => {
-		if (resultFile) selectImage(resultFile);
-		closeGalleryContextMenu();
-	});
+	let selectButton = null;
+	if (!hideSelectImage) {
+		selectButton = document.createElement('button');
+		selectButton.type = 'button';
+		selectButton.textContent = 'Select image';
+		selectButton.disabled = !resultFile;
+		selectButton.addEventListener('click', () => {
+			if (resultFile) selectImage(resultFile);
+			closeGalleryContextMenu();
+		});
+	}
 	const downloadButton = document.createElement('button');
 	downloadButton.type = 'button';
 	downloadButton.textContent = 'Download image';
@@ -1065,7 +1068,8 @@ function showGalleryContextMenu(resultFile, openingPointer, imageDetailsOverride
 	closeButton.type = 'button';
 	closeButton.textContent = 'Close';
 	closeButton.addEventListener('click', closeGalleryContextMenu);
-	actions.append(selectButton, downloadButton, deleteButton, closeButton);
+	if (selectButton) actions.append(selectButton);
+	actions.append(downloadButton, deleteButton, closeButton);
 	menu.appendChild(actions);
 	overlay.appendChild(menu);
 	overlay.addEventListener('click', event => {
@@ -1175,7 +1179,8 @@ function showCurrentModalContextMenu(openingPointer = null) {
 		openingPointer,
 		document.querySelector('.modalImageDetails'),
 		currentPath,
-		imageId
+		imageId,
+		true
 	);
 }
 
