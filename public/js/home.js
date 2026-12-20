@@ -1214,7 +1214,7 @@ function openGallerySearchOptions(label) {
 		button.textContent = option.term;
 		button.dataset.searchTerm = option.term;
 		button.dataset.searchPath = option.path;
-		button.title = `Search for ${option.term}; hold or right-click to search ${option.path}`;
+		button.title = `Search for ${option.term}; hold or right-click to search ${option.path}; middle-click to start a new search excluding this term`;
 		optionsPanel.appendChild(button);
 	});
 	if (contextHeader) {
@@ -1257,6 +1257,15 @@ function searchGalleryTerm(term) {
 	// replace all '/' in term with '\'
 	term = (term.startsWith('/') ? '\\images' : '') + term.replace(/\//g, '\\');
 	window.open(`/search?view=tiles&searchText=${encodeURIComponent(term)}&sortBy=shuffle`, '_blank');
+}
+
+function excludeTokenFromCurrentSearch(term) {
+	const url = new URL(window.location.href);
+	const currentSearchText = url.searchParams.get('searchText') || '';
+	url.searchParams.set('searchText', currentSearchText
+		? `${currentSearchText} !!${term}`
+		: term);
+	window.open(url.href, '_blank', 'noopener');
 }
 
 function copyTextWithExecCommand(text) {
@@ -1385,6 +1394,15 @@ document.addEventListener('click', event => {
 	event.stopImmediatePropagation();
 	if (option) searchGalleryTerm(option.dataset.searchTerm);
 	else if (label) copyGalleryLabel(label);
+}, true);
+document.addEventListener('auxclick', event => {
+	if (event.button !== 1) return;
+	const target = event.target instanceof Element ? event.target : null;
+	const option = target?.closest('.gallerySearchOption');
+	if (!option) return;
+	event.preventDefault();
+	event.stopImmediatePropagation();
+	excludeTokenFromCurrentSearch(option.dataset.searchTerm);
 }, true);
 document.addEventListener('contextmenu', event => {
 	const target = event.target instanceof Element ? event.target : null;
