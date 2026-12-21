@@ -389,6 +389,7 @@ div.pageButtons::-webkit-scrollbar {
 
 	.searchvid {
 		max-height: 80vh;
+		max-height: 80dvh;
 	}
 
 	.pageButtons {

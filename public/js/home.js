@@ -19,6 +19,13 @@ MAX_HISTORY_JUMPLIST = 9;
 // media query for coarse pointer devices (touch)
 const COARSE_POINTER_MEDIA_QUERY = window.matchMedia('(pointer: coarse)');
 
+function getVisibleViewportSize() {
+	return {
+		width: window.visualViewport?.width ?? window.innerWidth,
+		height: window.visualViewport?.height ?? window.innerHeight
+	};
+}
+
 // To keep track of the image being viewed in modal
 let CURRENT_IMAGE_PATH;
 let CURRENT_IMAGE_ID_NUM;
@@ -579,8 +586,9 @@ function showFolderTreeContextMenu(folderLabel, x, y) {
 	menu.style.left = `${x}px`;
 	menu.style.top = `${y}px`;
 	const bounds = menu.getBoundingClientRect();
-	menu.style.left = `${Math.max(8, Math.min(x, window.innerWidth - bounds.width - 8))}px`;
-	menu.style.top = `${Math.max(8, Math.min(y, window.innerHeight - bounds.height - 8))}px`;
+	const viewport = getVisibleViewportSize();
+	menu.style.left = `${Math.max(8, Math.min(x, viewport.width - bounds.width - 8))}px`;
+	menu.style.top = `${Math.max(8, Math.min(y, viewport.height - bounds.height - 8))}px`;
 }
 
 function getModalFitScale() {
@@ -1162,8 +1170,9 @@ function showGalleryContextMenu(resultFile, openingPointer, imageDetailsOverride
 
 	const menuBounds = menu.getBoundingClientRect();
 	const margin = 12;
-	menu.style.left = `${Math.max(margin, window.innerWidth - menuBounds.width - margin)}px`;
-	menu.style.top = `${Math.max(margin, window.innerHeight - menuBounds.height - margin)}px`;
+	const viewport = getVisibleViewportSize();
+	menu.style.left = `${Math.max(margin, viewport.width - menuBounds.width - margin)}px`;
+	menu.style.top = `${Math.max(margin, viewport.height - menuBounds.height - margin)}px`;
 }
 
 function showCurrentModalContextMenu(openingPointer = null) {
@@ -1186,12 +1195,14 @@ function showCurrentModalContextMenu(openingPointer = null) {
 
 function getGallerySearchOptions(label) {
 	const folderComponents = label.dataset.folderPath.split('/').filter(Boolean);
+	// Ignore the extension and common numbered copy suffix when searching by filename.
 	const filename = label.dataset.imageName.replace(/\.[^/.]+$/, '').replace(/(?:-\d+|\s+\(\d+\))$/, '');
 	const components = [...folderComponents, filename];
 	const options = [];
 	let accumulatedPath = '';
 
 	components.forEach(component => {
+		// Treat each " - " segment as a search option while keeping its full path prefix.
 		const separators = [...component.matchAll(/ - /g)].map(match => match.index);
 		component.split(' - ').forEach((part, index) => {
 			const componentPrefix = index < separators.length
@@ -1199,29 +1210,34 @@ function getGallerySearchOptions(label) {
 				: component.trim();
 			const path = `${accumulatedPath}/${componentPrefix}`;
 			const addTerm = term => {
-				const normalizedTerm = term.trim();
-				if (!normalizedTerm) return;
-				const tokens = normalizedTerm.split(/\s+/);
-				if (!tokens.some(token => /^\d{4,}$/.test(token))) {
-					options.push({ term: normalizedTerm, path });
-					return;
-				}
-
-				let textTokens = [];
-				const addTextTokens = () => {
-					if (textTokens.length) options.push({ term: textTokens.join(' '), path });
-					textTokens = [];
-				};
-				tokens.forEach(token => {
-					if (/^\d{4,}$/.test(token)) {
-						addTextTokens();
-						options.push({ term: token, path });
-					} else {
-						textTokens.push(token);
+				// Split hashtags without losing their leading # characters.
+				(term.match(/[^#]+|#+[^#]*/g) || []).forEach(hashtagPart => {
+					const normalizedTerm = hashtagPart.trim();
+					if (!normalizedTerm) return;
+					const tokens = normalizedTerm.split(/\s+/);
+					if (!tokens.some(token => /^\d{4,}$/.test(token))) {
+						options.push({ term: normalizedTerm, path });
+						return;
 					}
+
+					// Make long standalone numbers searchable separately from surrounding text.
+					let textTokens = [];
+					const addTextTokens = () => {
+						if (textTokens.length) options.push({ term: textTokens.join(' '), path });
+						textTokens = [];
+					};
+					tokens.forEach(token => {
+						if (/^\d{4,}$/.test(token)) {
+							addTextTokens();
+							options.push({ term: token, path });
+						} else {
+							textTokens.push(token);
+						}
+					});
+					addTextTokens();
 				});
-				addTextTokens();
 			};
+			// Search parenthetical and square-bracketed labels separately, except short numeric suffixes.
 			const bracketedText = /\(([^()]*)\)|\[([^[\]]*)\]/g;
 			let previousEnd = 0;
 			let match;
@@ -1274,9 +1290,10 @@ function openGallerySearchOptions(label) {
 		const headerBounds = contextHeader.getBoundingClientRect();
 		const panelBounds = optionsPanel.getBoundingClientRect();
 		const margin = 8;
-		const left = Math.max(margin, Math.min(headerBounds.left, window.innerWidth - panelBounds.width - margin));
+		const viewport = getVisibleViewportSize();
+		const left = Math.max(margin, Math.min(headerBounds.left, viewport.width - panelBounds.width - margin));
 		const belowTop = headerBounds.bottom + margin;
-		const top = belowTop + panelBounds.height <= window.innerHeight - margin
+		const top = belowTop + panelBounds.height <= viewport.height - margin
 			? belowTop
 			: Math.max(margin, headerBounds.top - panelBounds.height - margin);
 		optionsPanel.style.left = `${left}px`;
@@ -3106,6 +3123,12 @@ function deleteFile(imageLinkRelative, index) {
 }
 
 // rename single image/file
+function setResultFilePath(image, filePath) {
+	const encodedPath = encodeURIComponent(filePath);
+	image.src = encodedPath;
+	image.dataset.src = encodedPath;
+}
+
 function showRenameDialog(button) {
 	if (button.nextSibling.classList.contains('renameDialog')) {
 		const renameDialog = button.nextSibling;
@@ -3155,7 +3178,10 @@ function showRenameDialog(button) {
 							image.classList.add('renameFailed')
 						} else {
 							imageLinkRelative = newImageData.newFilePathRelative;
-							image.src = imageLinkRelative
+							setResultFilePath(image, imageLinkRelative);
+							if (SELECTED_IMAGES.has(imageId)) {
+								SELECTED_IMAGES.set(imageId, imageLinkRelative);
+							}
 							const resultDiv = document.getElementById("result" + idNum);
 							const imageSidebar = resultDiv.querySelector('.imageSidebar');
 							imageSidebar.innerHTML = newImageData.newImageDetails;
@@ -3628,7 +3654,7 @@ function undoLastFileOperation() {
 				const image = document.getElementById(imageId);
 				if (!image || restoredData === 'fail') return;
 
-				image.src = restoredData.newFilePathRelative;
+				setResultFilePath(image, restoredData.newFilePathRelative);
 				const resultDiv = document.getElementById(`result${imageId.replace('image', '')}`);
 				if (resultDiv) {
 					resultDiv.style.opacity = '';
@@ -3782,7 +3808,7 @@ function moveRenameFiles(operation) {
 					image.classList.add('renameFailed')
 				} else if (operation != "delete") {
 					const imageLinkRelative = value.newFilePathRelative;
-					image.src = imageLinkRelative
+					setResultFilePath(image, imageLinkRelative);
 					SELECTED_IMAGES.set(imageId, imageLinkRelative)
 					// console.log(selectedImages);
 					// update image title and subtitle
