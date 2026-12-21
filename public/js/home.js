@@ -1210,31 +1210,33 @@ function getGallerySearchOptions(label) {
 				: component.trim();
 			const path = `${accumulatedPath}/${componentPrefix}`;
 			const addTerm = term => {
-				// Split hashtags without losing their leading # characters.
-				(term.match(/[^#]+|#+[^#]*/g) || []).forEach(hashtagPart => {
-					const normalizedTerm = hashtagPart.trim();
-					if (!normalizedTerm) return;
-					const tokens = normalizedTerm.split(/\s+/);
-					if (!tokens.some(token => /^\d{4,}$/.test(token))) {
-						options.push({ term: normalizedTerm, path });
-						return;
-					}
-
-					// Make long standalone numbers searchable separately from surrounding text.
-					let textTokens = [];
-					const addTextTokens = () => {
-						if (textTokens.length) options.push({ term: textTokens.join(' '), path });
-						textTokens = [];
-					};
-					tokens.forEach(token => {
-						if (/^\d{4,}$/.test(token)) {
-							addTextTokens();
-							options.push({ term: token, path });
-						} else {
-							textTokens.push(token);
+				// Omit three-digit suffix markers and keep consecutive hashtag prefixes intact.
+				term.split(/(?<!-)-\d{3}(?!\d)/).forEach(segment => {
+					(segment.match(/[^#]+|#+[^#]*/g) || []).forEach(hashtagPart => {
+						const normalizedTerm = hashtagPart.trim();
+						if (!normalizedTerm) return;
+						const tokens = normalizedTerm.split(/\s+/);
+						if (!tokens.some(token => /^\d{4,}$/.test(token))) {
+							options.push({ term: normalizedTerm, path });
+							return;
 						}
+
+						// Make long standalone numbers searchable separately from surrounding text.
+						let textTokens = [];
+						const addTextTokens = () => {
+							if (textTokens.length) options.push({ term: textTokens.join(' '), path });
+							textTokens = [];
+						};
+						tokens.forEach(token => {
+							if (/^\d{4,}$/.test(token)) {
+								addTextTokens();
+								options.push({ term: token, path });
+							} else {
+								textTokens.push(token);
+							}
+						});
+						addTextTokens();
 					});
-					addTextTokens();
 				});
 			};
 			// Search parenthetical and square-bracketed labels separately, except short numeric suffixes.
