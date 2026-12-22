@@ -1677,6 +1677,13 @@ document.addEventListener("DOMContentLoaded", function () {
 	RESULTS_CONTAINER = document.querySelector('.results');
 	SIDEBAR = document.getElementById('sidebar');
 	SIDEBAR_TOGGLE_BUTTON = document.getElementById('sidebarToggleButton');
+	const closeSidebarOnOutsideInteraction = event => {
+		if (SIDEBAR_PINNED || !SIDEBAR.classList.contains('open')) return;
+		if (SIDEBAR.contains(event.target) || SIDEBAR_TOGGLE_BUTTON.contains(event.target)) return;
+		closeSidebar();
+	};
+	document.addEventListener('pointerdown', closeSidebarOnOutsideInteraction);
+	document.addEventListener('focusin', closeSidebarOnOutsideInteraction);
 	MODAL = document.getElementById("modal");
 	MODAL_IMAGE_CONTAINER = document.querySelector('.modalImageContainer');
 	MODAL_IMAGE_CONTAINER.addEventListener('dragstart', event => event.preventDefault());
@@ -2572,11 +2579,22 @@ document.addEventListener('keydown', function (event) {
 			document.getElementById('appendToNameInput').focus();
 			break;
 		case 'Escape':
+			// defocus text field if active
+			const isTextField = focusedElement instanceof HTMLTextAreaElement
+				|| focusedElement instanceof HTMLElement && focusedElement.isContentEditable
+				|| focusedElement instanceof HTMLInputElement
+				&& ['text', 'search', 'url', 'tel', 'email', 'password', 'number'].includes(focusedElement.type);
+			if (isTextField) {
+				focusedElement.blur();
+				event.preventDefault();
+			}
 			if (IS_MODAL_ACTIVE) {
 				if (MODAL_FULLSCREEN_REQUESTED && document.fullscreenElement === MODAL) {
 					event.preventDefault();
 				}
 				closeModal();
+			} else if (SIDEBAR?.classList.contains('open') && !SIDEBAR_PINNED) {
+				closeSidebar();
 			} else {
 				deselectAllImages();
 			}
@@ -2592,21 +2610,44 @@ document.addEventListener('keydown', function (event) {
 	} else switch (event.key) {
 		case 'a':
 			event.preventDefault();
-			if (IS_MODAL_ACTIVE && !event.shiftKey) {
-				if (GLOBAL_TRAVERSAL_MODE) showPreviousImage();
-				else showPreviousImageFromSearch();
-			} else if (IS_MODAL_ACTIVE && event.shiftKey) {
-				if (GLOBAL_TRAVERSAL_MODE) showPreviousImageFromSearch();
-				else showPreviousImage();
-			} else {
+			if (event.ctrlKey) {
 				if (ALL_FILES_SELECTED) {
 					deselectAllImages();
 				} else {
 					selectAllImages();
 				}
 				ALL_FILES_SELECTED = !ALL_FILES_SELECTED;
+			} else {
+				if (IS_MODAL_ACTIVE && !event.shiftKey) {
+					if (GLOBAL_TRAVERSAL_MODE) showPreviousImage();
+					else showPreviousImageFromSearch();
+				} else if (IS_MODAL_ACTIVE && event.shiftKey) {
+					if (GLOBAL_TRAVERSAL_MODE) showPreviousImageFromSearch();
+					else showPreviousImage();
+				} else {
+					// Append mode
+					toggleSidebar();
+					document.getElementById('appendToNameInput').focus();
+				}
 			}
 			break;
+		case 'r':
+			event.preventDefault();
+			toggleSidebar();
+			document.getElementById('removeFromNameInput').focus();
+			return;
+		case 'p':
+		case 'z':
+			event.preventDefault();
+			toggleSidebar();
+			document.getElementById('prependToNameInput').focus();
+			return;
+		case 'm':
+		case 'x':
+			event.preventDefault();
+			toggleSidebar();
+			document.getElementById('moveFilesInput').focus();
+			return;
 		case 'i':
 			if (IS_MODAL_ACTIVE) {
 				toggleModalControlsTransparency();
@@ -2632,8 +2673,6 @@ document.addEventListener('keydown', function (event) {
 			break;
 		case 'ArrowRight':
 		case 'd':
-			console.log(`pressed right arrow`);
-
 			if (IS_MODAL_ACTIVE && !event.shiftKey) {
 				if (GLOBAL_TRAVERSAL_MODE) showNextImage();
 				else showNextImageFromSearch();
