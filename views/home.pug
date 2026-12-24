@@ -51,27 +51,27 @@ html
 								title = 'Path Ascending') Shuffle
 					.vertical
 						div.sortButtons.buttonControls
-							button.sortButton(id = 'sortByPathAsc' onclick = `newSearch(null, 'path', true, this)`
-							title = 'Path Ascending') Path△
-							button.sortButton(id = 'sortByNameAsc' onclick = `newSearch(null, 'name', true, this)`
-							title = 'Name Ascending') Name△
-							button.sortButton(id = 'sortBySizeAsc' onclick = `newSearch(null, 'size', true, this)`
-							title = 'Size Ascending') Size△
-							button.sortButton(id = 'sortByModifiedTimeAsc' onclick = `newSearch(null, 'modifiedTime', true, this)`
-							title = 'Modified Time Ascending') Time△
-							button.sortButton(id = 'sortByDimensionsAsc' onclick = `newSearch(null, 'dimensions', true, this)`
-							title = 'Dimensions Ascending') Dim.△
+							button.sortButton(id = 'sortByPathAsc' onclick = `toggleSort('path', this)`
+							title = 'Key 1: Path Ascending') Path△
+							button.sortButton(id = 'sortByNameAsc' onclick = `toggleSort('name', this)`
+							title = 'Key 2: Name Ascending') Name△
+							button.sortButton(id = 'sortBySizeAsc' onclick = `toggleSort('size', this)`
+							title = 'Key 3: Size Ascending') Size△
+							button.sortButton(id = 'sortByModifiedTimeAsc' onclick = `toggleSort('modifiedTime', this)`
+							title = 'Key 4: Modified Time Ascending') Time△
+							button.sortButton(id = 'sortByDimensionsAsc' onclick = `toggleSort('dimensions', this)`
+							title = 'Key 5: Dimensions Ascending') Dim.△
 						div.sortButtons.buttonControls
-							button.sortButton(id = 'sortByPathDesc' onclick = `newSearch(null, 'path', false, this)`
-							title = 'Path Descending') Path▽
-							button.sortButton(id = 'sortByNameDesc' onclick = `newSearch(null, 'name', false, this)`
-							title = 'Name Descending') Name▽
-							button.sortButton(id = 'sortBySizeDesc' onclick = `newSearch(null, 'size', false, this)`
-							title = 'Size Descending') Size▽
-							button.sortButton(id = 'sortByModifiedTimeDesc' onclick = `newSearch(null, 'modifiedTime', false, this)`
-							title = 'Modified Time Descending') Time▽
-							button.sortButton(id = 'sortByDimensionsDesc' onclick = `newSearch(null, 'dimensions', false, this)`
-							title = 'Dimensions Descending') Dim.▽
+							button.sortButton(id = 'sortByPathDesc' onclick = `toggleSort('path', this)`
+							title = 'Key 1: Path Descending') Path▽
+							button.sortButton(id = 'sortByNameDesc' onclick = `toggleSort('name', this)`
+							title = 'Key 2: Name Descending') Name▽
+							button.sortButton(id = 'sortBySizeDesc' onclick = `toggleSort('size', this)`
+							title = 'Key 3: Size Descending') Size▽
+							button.sortButton(id = 'sortByModifiedTimeDesc' onclick = `toggleSort('modifiedTime', this)`
+							title = 'Key 4: Modified Time Descending') Time▽
+							button.sortButton(id = 'sortByDimensionsDesc' onclick = `toggleSort('dimensions', this)`
+							title = 'Key 5: Dimensions Descending') Dim.▽
 			//- uncomment this if you want to scroll horizontally with mousewheen
 			//- - div.results(onwheel="this.scrollLeft += event.deltaY * 2" 
 				onmouseenter="stopMainScroll()" onmouseleave="allowMainScroll()")

@@ -2679,6 +2679,26 @@ document.addEventListener('keydown', function (event) {
 		case 's':
 			shuffleToggle();
 			break;
+		case '1':
+			event.preventDefault();
+			toggleSort('path', document.getElementById('sortByPathAsc'));
+			break;
+		case '2':
+			event.preventDefault();
+			toggleSort('name', document.getElementById('sortByNameAsc'));
+			break;
+		case '3':
+			event.preventDefault();
+			toggleSort('size', document.getElementById('sortBySizeAsc'));
+			break;
+		case '4':
+			event.preventDefault();
+			toggleSort('modifiedTime', document.getElementById('sortByModifiedTimeAsc'));
+			break;
+		case '5':
+			event.preventDefault();
+			toggleSort('dimensions', document.getElementById('sortByDimensionsAsc'));
+			break;
 		case 't':
 			document.documentElement.scrollTop = 0;
 			break;
@@ -2984,6 +3004,20 @@ let CURRENT_PAGE_NUMBER = 1;
 const RESULTS = document.querySelector('.results')
 let IS_LOADING = false;
 let HAS_MORE_RESULTS = true;
+
+function toggleSort(sortBy, sortButton) {
+	const urlParams = new URLSearchParams(window.location.search);
+	const currentSortBy = urlParams.get('sortBy');
+	const currentSortAsc = urlParams.get('sortAsc');
+	const sortAsc = currentSortBy === sortBy
+		? currentSortAsc !== 'true'
+		: !sortButton.id.endsWith('Desc');
+	const activeSortButton = document.getElementById(
+		sortButton.id.replace(/(Asc|Desc)$/, sortAsc ? 'Asc' : 'Desc')
+	);
+
+	newSearch(null, sortBy, sortAsc, activeSortButton);
+}
 
 function newSearch(searchText, sortBy, sortAsc, sortButton) {
 	// console.log('newSearch');
