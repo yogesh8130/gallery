@@ -948,26 +948,31 @@ html.noTransparency .thumbnailOverlay {
 
 div#popupContainer {
 	position: fixed;
-	top: 10px;
-	left: 10px;
-	z-index: 10;
+	top: 16px;
+	left: 50%;
+	transform: translateX(-50%);
+	z-index: 1000;
 	display: flex;
 	flex-direction: column;
-	gap: 5px;
-	max-height: 98px;
+	gap: 8px;
+	width: min(400px, calc(100vw - 24px));
+	max-height: calc(100vh - 32px);
 	overflow: auto;
-	background: black;
+	padding: 0;
 	scrollbar-width: none;
-	border: 2px dashed cornflowerblue;
-	padding: 3px;
-	transition: all 0.3s ease;
-	width: 285px;
 }
 
 .popup {
-	transition: all 0.3s ease;
-	padding: 0 3px;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 10px 12px;
+	border-radius: 8px;
+	box-shadow: 0 4px 14px rgb(0 0 0 / 30%);
 	color: white;
+	overflow-wrap: anywhere;
+	animation: popup-enter 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 
 	&.info {
 		background: cornflowerblue;
@@ -979,6 +984,55 @@ div#popupContainer {
 
 	&.error {
 		background: crimson;
+	}
+
+	&.is-dismissing {
+		animation: popup-exit 180ms ease-in forwards;
+		pointer-events: none;
+	}
+}
+
+.popupCloseButton {
+	flex: 0 0 auto;
+	padding: 0 2px;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	font-size: 1.25rem;
+	line-height: 1;
+	cursor: pointer;
+	opacity: 0.8;
+	transition: opacity 120ms ease, transform 120ms ease;
+
+	&:hover {
+		opacity: 1;
+		transform: scale(1.12);
+	}
+}
+
+@keyframes popup-enter {
+	from {
+		opacity: 0;
+		transform: translateY(-8px) scale(0.98);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0) scale(1);
+	}
+}
+
+@keyframes popup-exit {
+	to {
+		opacity: 0;
+		transform: translateY(-6px) scale(0.98);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.popup,
+	.popupCloseButton {
+		animation-duration: 0.01ms !important;
+		transition-duration: 0.01ms !important;
 	}
 }
 

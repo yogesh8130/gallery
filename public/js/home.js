@@ -3317,20 +3317,43 @@ function showPopup(message, level, timeout) {
 	}
 	// Create the popup element
 	const popup = document.createElement('div');
-
-	popup.textContent = message;
-
-	popup.classList.add('popup');
-	popup.classList.add(level);
-
-	popupContainer.appendChild(popup);
-
-	setTimeout(function () {
+	const popupMessage = document.createElement('span');
+	const closeButton = document.createElement('button');
+	let dismissalTimer;
+	const finishDismissal = () => {
+		clearTimeout(dismissalTimer);
 		popup.remove();
 		if (popupContainer.children.length === 0) {
 			popupContainer.style.visibility = 'hidden';
 		}
-	}, timeout);
+	};
+	const dismissPopup = () => {
+		if (popup.classList.contains('is-dismissing')) {
+			return;
+		}
+		popup.classList.add('is-dismissing');
+		dismissalTimer = setTimeout(finishDismissal, 250);
+	};
+
+	popup.addEventListener('animationend', event => {
+		if (event.animationName === 'popup-exit') {
+			finishDismissal();
+		}
+	});
+	popupMessage.textContent = message;
+	closeButton.type = 'button';
+	closeButton.classList.add('popupCloseButton');
+	closeButton.textContent = '\u00d7';
+	closeButton.setAttribute('aria-label', 'Dismiss notification');
+	closeButton.addEventListener('click', dismissPopup);
+
+	popup.classList.add('popup');
+	popup.classList.add(level);
+	popup.append(popupMessage, closeButton);
+
+	popupContainer.appendChild(popup);
+
+	setTimeout(dismissPopup, timeout);
 }
 
 async function showModal(fileLink, firstLoad = false, target = null, navigationDirection = null) {
