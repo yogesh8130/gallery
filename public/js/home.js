@@ -828,6 +828,10 @@ function updateHistoryButtons(argument, operation) {
 	// DOM helpers
 
 	function createButton(argument, operation) {
+		const entry = document.createElement('div');
+		entry.classList.add('historyEntry');
+		entry.dataset.argumentString = argument;
+
 		const button = document.createElement('button');
 		button.dataset.argumentString = argument;
 		button.dataset.operation = operation;
@@ -848,23 +852,37 @@ function updateHistoryButtons(argument, operation) {
 			flashButton(btn, 'flash-red');
 		});
 
-		return button;
+		const deleteButton = document.createElement('button');
+		deleteButton.type = 'button';
+		deleteButton.classList.add('historyDeleteButton');
+		deleteButton.textContent = 'X';
+		deleteButton.title = `Remove "${argument}" from history`;
+		deleteButton.setAttribute('aria-label', `Remove "${argument}" from history`);
+		deleteButton.addEventListener('click', () => {
+			const map = getHistoryMap(operation);
+			delete map[argument];
+			saveHistoryMap(operation, map);
+			entry.remove();
+		});
+
+		entry.append(button, deleteButton);
+		return entry;
 	}
 
 	function upsertButton(argument, operation) {
 		const container = document.getElementById(`${operation}History`);
 		if (!container) return;
 
-		let button = container.querySelector(
-			`button[data-argument-string="${CSS.escape(argument)}"]`
+		let entry = container.querySelector(
+			`.historyEntry[data-argument-string="${CSS.escape(argument)}"]`
 		);
 
-		if (!button) {
-			button = createButton(argument, operation);
-			container.appendChild(button);
-			flashButton(button, 'flash-green');
+		if (!entry) {
+			entry = createButton(argument, operation);
+			container.appendChild(entry);
+			flashButton(entry.querySelector('.historyButton'), 'flash-green');
 		} else {
-			flashButton(button, 'flash-red');
+			flashButton(entry.querySelector('.historyButton'), 'flash-red');
 			incrementClickCount(operation, argument);
 		}
 
@@ -915,7 +933,7 @@ function updateHistoryButtons(argument, operation) {
 		while (Object.keys(map).length > MAX_HISTORY_JUMPLIST) {
 			const removed = evictLeastUsed(operation, map);
 			document.querySelector(
-				`#${operation}History button[data-argument-string="${CSS.escape(removed)}"]`
+				`#${operation}History .historyEntry[data-argument-string="${CSS.escape(removed)}"]`
 			)?.remove();
 		}
 

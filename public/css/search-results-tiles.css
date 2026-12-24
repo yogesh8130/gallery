@@ -640,12 +640,21 @@ ul {
 	gap: 1px;
 }
 
+#sidebar .historyEntry {
+	display: flex;
+	flex: 1 1 calc(50% - 1px);
+	min-width: 0;
+}
+
 #sidebar {
 	scrollbar-width: none;
 }
 
 #sidebar .historyButton {
-	min-width: calc(50% - 1px);
+	flex: 1;
+	min-width: 0;
+	width: auto;
+	margin: 0;
 	font-size: small;
 	height: 20px;
 	white-space: nowrap;
@@ -661,6 +670,15 @@ ul {
 	&.flash-red {
 		background-color: chocolate;
 	}
+}
+
+#sidebar .historyDeleteButton {
+	flex: 0 0 1.5rem;
+	width: 1.5rem;
+	height: 20px;
+	margin: 0;
+	padding: 0;
+	font-size: small;
 }
 
 #sidebar input {
